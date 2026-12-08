@@ -111,6 +111,7 @@ void main() {
     final gestureConf = double.tryParse(_gestureConfStr) ?? 0.55;
 
     final detector = await HandDetector.create(
+      loadModelBytes: HandModelAssetLoader().call,
       mode: HandMode.boxesAndLandmarks,
       landmarkModel: HandLandmarkModel.full,
       detectorConf: conf,

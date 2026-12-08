@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
-import 'package:flutter/services.dart';
 import 'package:flutter_litert/native.dart';
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 import 'types.dart';
 import 'isolate/hand_detector_core.dart';
+import 'model_loading/hand_detection_model_downloader.dart'
+    show HandModelDownloader, resolveModelBytesLoader;
+import 'shared/hand_model_files.dart';
 import 'util/image_utils.dart';
 
 /// Startup payload transferred to the background isolate via [Isolate.spawn].
@@ -143,6 +145,7 @@ class HandDetector {
     String liteRtAccelerator = 'auto',
     Set<Accelerator> accelerators = const {Accelerator.gpu, Accelerator.cpu},
     Precision precision = Precision.fp32,
+    Future<Uint8List> Function(String modelFileName)? loadModelBytes,
   }) async {
     final detector = HandDetector();
     await detector.initialize(
@@ -163,6 +166,7 @@ class HandDetector {
       liteRtAccelerator: liteRtAccelerator,
       accelerators: accelerators,
       precision: precision,
+      loadModelBytes: loadModelBytes,
     );
     return detector;
   }
@@ -214,6 +218,12 @@ class HandDetector {
   /// - [trackingConfig]: Tuning for the ROI carried between frames when
   ///   [enableTracking] is true (expansion, shift, association IoU, size bounds).
   ///   Ignored when tracking is off. Default: [TrackingConfig] (MediaPipe values).
+  /// - [loadModelBytes]: Loads a model file by its bare name, such as
+  ///   `hand_landmark_full.tflite`. Null uses a shared [HandModelDownloader]
+  ///   that downloads from the models-v1 release on first use and caches the
+  ///   files; pass `HandModelAssetLoader().call` to load models the app
+  ///   bundled with `dart run hand_detection:download_models`. The bytes are
+  ///   loaded on the calling isolate and sent to the detection isolate.
   Future<void> initialize({
     HandMode mode = HandMode.boxesAndLandmarks,
     HandLandmarkModel landmarkModel = HandLandmarkModel.full,
@@ -234,40 +244,30 @@ class HandDetector {
     String liteRtAccelerator = 'auto',
     Set<Accelerator> accelerators = const {Accelerator.gpu, Accelerator.cpu},
     Precision precision = Precision.fp32,
+    Future<Uint8List> Function(String modelFileName)? loadModelBytes,
   }) async {
     if (isReady) {
       throw StateError('HandDetector already initialized');
     }
 
-    const palmPath =
-        'packages/hand_detection/assets/models/hand_detection.tflite';
-    const landmarkPath =
-        'packages/hand_detection/assets/models/hand_landmark_full.tflite';
+    final load = resolveModelBytesLoader(loadModelBytes);
+    final results = await Future.wait(<Future<Uint8List>>[
+      load(HandModelFiles.palmDetection),
+      load(HandModelFiles.handLandmark),
+      if (enableGestures) ...[
+        load(HandModelFiles.gestureEmbedder),
+        load(HandModelFiles.gestureClassifier),
+      ],
+    ]);
 
-    final assetFutures = <Future<ByteData>>[
-      rootBundle.load(palmPath),
-      rootBundle.load(landmarkPath),
-    ];
-
-    if (enableGestures) {
-      const embedderPath =
-          'packages/hand_detection/assets/models/gesture_embedder.tflite';
-      const classifierPath =
-          'packages/hand_detection/assets/models/canned_gesture_classifier.tflite';
-      assetFutures.add(rootBundle.load(embedderPath));
-      assetFutures.add(rootBundle.load(classifierPath));
-    }
-
-    final results = await Future.wait(assetFutures);
-
-    final palmBytes = results[0].buffer.asUint8List();
-    final landmarkBytes = results[1].buffer.asUint8List();
+    final palmBytes = results[0];
+    final landmarkBytes = results[1];
 
     Uint8List? gestureEmbedderBytes;
     Uint8List? gestureClassifierBytes;
     if (enableGestures && results.length > 2) {
-      gestureEmbedderBytes = results[2].buffer.asUint8List();
-      gestureClassifierBytes = results[3].buffer.asUint8List();
+      gestureEmbedderBytes = results[2];
+      gestureClassifierBytes = results[3];
     }
 
     final effectivePoolSize = performanceConfig.mode == PerformanceMode.disabled

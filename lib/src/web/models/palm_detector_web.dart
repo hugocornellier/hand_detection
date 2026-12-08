@@ -4,7 +4,6 @@ import 'dart:js_interop';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_litert/flutter_litert.dart'
     show computeLetterboxParams, rgbaToRgbFloat32;
 import 'package:flutter_litert/src/web/litertjs_interpreter.dart'
@@ -14,6 +13,7 @@ import 'package:flutter_litert/src/web/web_detector_utils.dart'
 import 'package:web/web.dart' as web;
 
 import '../../shared/hand_geometry.dart';
+import '../../shared/hand_model_files.dart';
 
 /// Web palm detector (Stage 1). Mirrors the native [PalmDetector] but uses
 /// LiteRT.js + an offscreen Canvas for preprocessing instead of OpenCV.
@@ -57,13 +57,14 @@ class PalmDetectorWeb {
   String? get activeAccelerator =>
       _liteRtItp != null ? _activeAccelerator : null;
 
-  Future<void> initialize({String liteRtAccelerator = 'auto'}) async {
+  /// Loads `hand_detection.tflite` with [loadModelBytes] and compiles it.
+  Future<void> initialize({
+    required Future<Uint8List> Function(String modelFileName) loadModelBytes,
+    String liteRtAccelerator = 'auto',
+  }) async {
     if (_initialized) await dispose();
 
-    const String assetPath =
-        'packages/hand_detection/assets/models/hand_detection.tflite';
-    final ByteData raw = await rootBundle.load(assetPath);
-    final bytes = raw.buffer.asUint8List();
+    final Uint8List bytes = await loadModelBytes(HandModelFiles.palmDetection);
 
     final String resolved = await resolveWebAccelerator(liteRtAccelerator);
     _liteRtItp = await LiteRtInterpreter.fromBytes(

@@ -79,6 +79,28 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('example/android/**/*.gradle*', 'android/**/*.gradle*') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
+
       - name: Build APK (debug)
         run: |
           for attempt in 1 2 3; do
@@ -116,6 +138,28 @@ jobs:
           key: pods-ios-${{ hashFiles('example/ios/Podfile.lock') }}
           restore-keys: pods-ios-
 
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
+
       - name: Build iOS (no codesign)
         run: flutter build ios --debug --no-codesign
         working-directory: example
@@ -134,6 +178,28 @@ jobs:
         with:
           channel: ${{ matrix.flutter-channel }}
           cache: true
+
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
 
       - name: Build macOS
         run: flutter build macos --debug
@@ -166,6 +232,24 @@ jobs:
       - name: Install example dependencies
         run: flutter pub get
         working-directory: example
+
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
 
       - name: Read the resolved dartcv4 version
         id: dartcv4
@@ -208,6 +292,24 @@ jobs:
       - name: Install example dependencies
         run: flutter pub get
         working-directory: example
+
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
 
       - name: Read the resolved dartcv4 version
         id: dartcv4

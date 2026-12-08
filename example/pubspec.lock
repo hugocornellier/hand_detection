@@ -304,7 +304,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "4.3.2"
+    version: "5.0.0"
   hooks:
     dependency: transitive
     description:
@@ -322,7 +322,7 @@ packages:
     source: hosted
     version: "0.15.6"
   http:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: http
       sha256: bb2ce4590bc2667c96f318d68cac1b5a7987ec819351d32b1c987239a815e007

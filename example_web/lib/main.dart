@@ -57,6 +57,9 @@ class _WebDemoScreenState extends State<WebDemoScreen> {
       _error = null;
     });
     try {
+      // No loadModelBytes: the default HandModelDownloader fetches the models
+      // from raw.githubusercontent.com on first use and caches them in the
+      // browser's Cache Storage.
       final detector = await HandDetector.create(
         mode: HandMode.boxesAndLandmarks,
         detectorConf: 0.5,

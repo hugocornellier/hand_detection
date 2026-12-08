@@ -6,6 +6,9 @@ import 'package:flutter_litert/native.dart';
 import '../shared/hand_score.dart';
 import '../util/image_utils.dart';
 import '../types.dart';
+import '../model_loading/hand_detection_model_downloader.dart'
+    show resolveModelBytesLoader;
+import '../shared/hand_model_files.dart';
 
 /// Pre-allocated inference buffers for one pool slot.
 ///
@@ -90,16 +93,25 @@ class HandLandmarkModelRunner {
   ///
   /// Parameters:
   /// - [performanceConfig]: Optional performance configuration for TFLite delegates.
-  Future<void> initialize({PerformanceConfig? performanceConfig}) async {
+  /// - [loadModelBytes]: loads `hand_landmark_full.tflite` by its bare name;
+  ///   null uses the shared default `HandModelDownloader`.
+  Future<void> initialize({
+    PerformanceConfig? performanceConfig,
+    Future<Uint8List> Function(String modelFileName)? loadModelBytes,
+  }) async {
     if (_isInitialized) await dispose();
 
-    final String path =
-        'packages/hand_detection/assets/models/hand_landmark_full.tflite';
+    final Uint8List modelBytes = await resolveModelBytesLoader(loadModelBytes)(
+      HandModelFiles.handLandmark,
+    );
 
     await _initializePool(
       performanceConfig: performanceConfig,
       loader: (options) async {
-        final interpreter = await Interpreter.fromAsset(path, options: options);
+        final interpreter = Interpreter.fromBuffer(
+          modelBytes,
+          options: options,
+        );
         interpreter.resizeInputTensor(0, [1, inputSize, inputSize, 3]);
         interpreter.allocateTensors();
         return interpreter;

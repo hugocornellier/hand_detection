@@ -12,6 +12,8 @@ import 'package:flutter_litert/src/web/web_detector_utils.dart'
 import 'package:web/web.dart' as web;
 
 import '../shared/hand_geometry.dart' show PalmDetection;
+import '../model_loading/hand_detection_model_downloader.dart'
+    show HandModelDownloader, resolveModelBytesLoader;
 import '../shared/hand_types.dart';
 import 'models/gesture_recognizer_web.dart';
 import 'models/hand_landmark_model_web.dart';
@@ -46,6 +48,7 @@ class HandDetector with WebGpuFallback {
     double gestureMinConfidence = 0.5,
     bool useCompiledModel = false,
     String liteRtAccelerator = 'auto',
+    Future<Uint8List> Function(String modelFileName)? loadModelBytes,
   }) async {
     final detector = HandDetector();
     await detector.initialize(
@@ -61,6 +64,7 @@ class HandDetector with WebGpuFallback {
       enableGestures: enableGestures,
       gestureMinConfidence: gestureMinConfidence,
       liteRtAccelerator: liteRtAccelerator,
+      loadModelBytes: loadModelBytes,
     );
     return detector;
   }
@@ -70,6 +74,9 @@ class HandDetector with WebGpuFallback {
   PalmDetectorWeb _palm = PalmDetectorWeb();
   final HandLandmarkModelWeb _landmark = HandLandmarkModelWeb();
   GestureRecognizerWeb? _gesture;
+
+  /// The model loader [initialize] resolved; [swapToWasm] reuses it.
+  Future<Uint8List> Function(String modelFileName)? _loadModelBytes;
 
   bool _palmReady = false;
   bool _landmarkReady = false;
@@ -96,6 +103,14 @@ class HandDetector with WebGpuFallback {
     _gesture?.activeAccelerator,
   ]);
 
+  /// Loads the models and prepares the detector.
+  ///
+  /// [loadModelBytes] loads a model file by its bare name, such as
+  /// `hand_landmark_full.tflite`. Null uses a shared [HandModelDownloader]
+  /// that downloads from the models-v1 release on first use (on the web from
+  /// raw.githubusercontent.com) and caches the files in the browser's Cache
+  /// Storage; pass `HandModelAssetLoader().call` to load models the app
+  /// bundled with `dart run hand_detection:download_models`.
   Future<void> initialize({
     HandMode mode = HandMode.boxesAndLandmarks,
     HandLandmarkModel landmarkModel = HandLandmarkModel.full,
@@ -115,6 +130,7 @@ class HandDetector with WebGpuFallback {
     double gestureMinConfidence = 0.5,
     bool useCompiledModel = false,
     String liteRtAccelerator = 'auto',
+    Future<Uint8List> Function(String modelFileName)? loadModelBytes,
   }) async {
     if (isReady) {
       throw StateError('HandDetector already initialized');
@@ -124,22 +140,33 @@ class HandDetector with WebGpuFallback {
     _minLandmarkScore = minLandmarkScore;
     _enableGestures = enableGestures;
     _gestureMinConfidence = gestureMinConfidence;
+    final load = resolveModelBytesLoader(loadModelBytes);
+    _loadModelBytes = load;
 
     _palm = PalmDetectorWeb(
       scoreThreshold: detectorConf,
       nmsIouThreshold: palmNmsIou,
       roiScale: palmRoiScale,
     );
-    await _palm.initialize(liteRtAccelerator: liteRtAccelerator);
+    await _palm.initialize(
+      loadModelBytes: load,
+      liteRtAccelerator: liteRtAccelerator,
+    );
     _palmReady = true;
     if (mode == HandMode.boxesAndLandmarks) {
-      await _landmark.initialize(liteRtAccelerator: liteRtAccelerator);
+      await _landmark.initialize(
+        loadModelBytes: load,
+        liteRtAccelerator: liteRtAccelerator,
+      );
     }
     _landmarkReady = true;
 
     if (enableGestures && mode == HandMode.boxesAndLandmarks) {
       _gesture = GestureRecognizerWeb(minConfidence: gestureMinConfidence);
-      await _gesture!.initialize(liteRtAccelerator: liteRtAccelerator);
+      await _gesture!.initialize(
+        loadModelBytes: load,
+        liteRtAccelerator: liteRtAccelerator,
+      );
     }
 
     // Catch slow-but-functional WebGPU stacks (e.g. Firefox) that the
@@ -171,13 +198,20 @@ class HandDetector with WebGpuFallback {
     } catch (_) {
       // Best-effort: a runner that already errored may not dispose cleanly.
     }
-    await _palm.initialize(liteRtAccelerator: 'wasm');
+    final load = _loadModelBytes ?? resolveModelBytesLoader(null);
+    await _palm.initialize(loadModelBytes: load, liteRtAccelerator: 'wasm');
     if (_mode == HandMode.boxesAndLandmarks) {
-      await _landmark.initialize(liteRtAccelerator: 'wasm');
+      await _landmark.initialize(
+        loadModelBytes: load,
+        liteRtAccelerator: 'wasm',
+      );
     }
     if (_enableGestures && _mode == HandMode.boxesAndLandmarks) {
       _gesture = GestureRecognizerWeb(minConfidence: _gestureMinConfidence);
-      await _gesture!.initialize(liteRtAccelerator: 'wasm');
+      await _gesture!.initialize(
+        loadModelBytes: load,
+        liteRtAccelerator: 'wasm',
+      );
     }
   }
 

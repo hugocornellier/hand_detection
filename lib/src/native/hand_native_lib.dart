@@ -20,6 +20,10 @@ export '../hand_detector.dart' show HandDetector;
 export '../models/palm_detector.dart' show PalmDetection;
 export '../dart_registration.dart';
 
+// Model loading: runtime download (the default), bundled assets, errors.
+export '../model_loading/hand_detection_model_downloader.dart'
+    show HandModelAssetLoader, HandModelDownloadException, HandModelDownloader;
+
 // Re-export the small opencv_dart slice for users who call detectFromMat.
 export '../exports/opencv_exports.dart';
 

@@ -43,6 +43,55 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+  # The model-loading modes in a real browser: bundled assets through
+  # rootBundle and runtime downloads from raw.githubusercontent.com into
+  # Cache Storage. Drives run in profile mode: the integration binding
+  # force-enables semantics and debug builds trip a framework-only semantics
+  # assert. ubuntu-latest preinstalls a version-matched chromedriver at
+  # $CHROMEWEBDRIVER.
+  integration-web:
+    name: Integration Web (stable)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
+
+      - name: Run model-loading integration test (chromedriver)
+        working-directory: example
+        run: |
+          "$CHROMEWEBDRIVER/chromedriver" --port=4444 &
+          flutter drive --profile \
+            --driver=test_driver/integration_test.dart \
+            --target=integration_test/model_loading_integration_test.dart \
+            -d web-server --browser-name=chrome
+
   integration-macos:
     name: Integration macOS (${{ matrix.flutter-channel }})
     runs-on: macos-15
@@ -75,6 +124,24 @@ jobs:
         run: flutter pub get
         working-directory: example
 
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
+
       # Due to a Flutter macOS test runner bug, tests must be run one file
       # at a time with a process kill between runs. Running them together
       # causes "Failed to foreground app" / "Error waiting for a debug
@@ -86,6 +153,7 @@ jobs:
           TEST_FILES=(
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
+            model_loading_integration_test.dart
           )
           FAILED=()
           for f in "${TEST_FILES[@]}"; do
@@ -145,6 +213,24 @@ jobs:
         run: flutter pub get
         working-directory: example
 
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
+
       - name: Boot iOS simulator
         run: |
           UDID=$(xcrun simctl list devices available --json | python3 -c "
@@ -172,6 +258,7 @@ jobs:
             rm -f "$log"
             echo "::group::iOS integration tests (attempt $attempt/$max)"
             flutter test integration_test/hand_detector_integration_test.dart \
+              integration_test/model_loading_integration_test.dart \
               -d "$SIMULATOR_UDID" --timeout 600s > "$log" 2>&1 &
             pid=$!
             verdict=""
@@ -235,6 +322,24 @@ jobs:
       - name: Install example dependencies
         run: flutter pub get
         working-directory: example
+
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
 
       - name: Enable KVM
         run: |
@@ -328,6 +433,24 @@ jobs:
         run: flutter pub get
         working-directory: example
 
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
+
       - name: Read the resolved dartcv4 version
         id: dartcv4
         shell: bash
@@ -360,6 +483,7 @@ jobs:
           TEST_FILES=(
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
+            model_loading_integration_test.dart
           )
           FAILED=()
           for f in "${TEST_FILES[@]}"; do
@@ -415,6 +539,24 @@ jobs:
         run: flutter pub get
         working-directory: example
 
+      # The package ships no models (5.0.0): bundle them into the example's
+      # assets (mode A), as an app would. On a cache hit the download step is
+      # skipped: `dart run` first runs every build hook in the example's
+      # dependency graph, and dartcv4's compiles OpenCV for the host, which
+      # costs minutes even when the files are already in place.
+      - name: Cache hand_detection models
+        id: models-cache
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand-detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_release.dart') }}
+
+      - name: Download models into the example's assets
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        working-directory: example
+        shell: bash
+        run: dart run hand_detection:download_models --all
+
       - name: Read the resolved dartcv4 version
         id: dartcv4
         shell: bash
@@ -440,6 +582,7 @@ jobs:
           TEST_FILES=(
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
+            model_loading_integration_test.dart
           )
           FAILED=()
           for f in "${TEST_FILES[@]}"; do

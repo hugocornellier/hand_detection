@@ -3,7 +3,6 @@
 import 'dart:js_interop';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_litert/flutter_litert.dart' show rgbaToRgbFloat32;
 import 'package:flutter_litert/src/web/litertjs_interpreter.dart'
     show LiteRtInterpreter;
@@ -11,6 +10,7 @@ import 'package:flutter_litert/src/web/web_detector_utils.dart'
     show resolveWebAccelerator, logCompileFallback;
 import 'package:web/web.dart' as web;
 
+import '../../shared/hand_model_files.dart';
 import '../../shared/hand_score.dart';
 
 /// Web hand landmark runner (Stage 2). Mirrors native [HandLandmarkModelRunner]
@@ -44,13 +44,14 @@ class HandLandmarkModelWeb {
   String? get activeAccelerator =>
       _liteRtItp != null ? _activeAccelerator : null;
 
-  Future<void> initialize({String liteRtAccelerator = 'auto'}) async {
+  /// Loads `hand_landmark_full.tflite` with [loadModelBytes] and compiles it.
+  Future<void> initialize({
+    required Future<Uint8List> Function(String modelFileName) loadModelBytes,
+    String liteRtAccelerator = 'auto',
+  }) async {
     if (_initialized) await dispose();
 
-    const String assetPath =
-        'packages/hand_detection/assets/models/hand_landmark_full.tflite';
-    final ByteData raw = await rootBundle.load(assetPath);
-    final bytes = raw.buffer.asUint8List();
+    final Uint8List bytes = await loadModelBytes(HandModelFiles.handLandmark);
 
     final String resolved = await resolveWebAccelerator(liteRtAccelerator);
     _liteRtItp = await LiteRtInterpreter.fromBytes(

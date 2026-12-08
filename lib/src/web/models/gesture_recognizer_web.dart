@@ -2,12 +2,12 @@
 
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_litert/src/web/litertjs_interpreter.dart'
     show LiteRtInterpreter;
 import 'package:flutter_litert/src/web/web_detector_utils.dart'
     show resolveWebAccelerator, logCompileFallback;
 
+import '../../shared/hand_model_files.dart';
 import '../../shared/hand_types.dart';
 
 /// Web gesture recognizer. Mirrors native [GestureRecognizer]: a two-stage
@@ -34,17 +34,20 @@ class GestureRecognizerWeb {
   String? get activeAccelerator =>
       _embedder != null ? _activeAccelerator : null;
 
-  Future<void> initialize({String liteRtAccelerator = 'auto'}) async {
+  /// Loads `gesture_embedder.tflite` and `canned_gesture_classifier.tflite`
+  /// with [loadModelBytes] and compiles them.
+  Future<void> initialize({
+    required Future<Uint8List> Function(String modelFileName) loadModelBytes,
+    String liteRtAccelerator = 'auto',
+  }) async {
     if (_initialized) await dispose();
 
-    const embedderPath =
-        'packages/hand_detection/assets/models/gesture_embedder.tflite';
-    const classifierPath =
-        'packages/hand_detection/assets/models/canned_gesture_classifier.tflite';
-    final embBytes = (await rootBundle.load(embedderPath)).buffer.asUint8List();
-    final clsBytes = (await rootBundle.load(
-      classifierPath,
-    )).buffer.asUint8List();
+    final models = await Future.wait([
+      loadModelBytes(HandModelFiles.gestureEmbedder),
+      loadModelBytes(HandModelFiles.gestureClassifier),
+    ]);
+    final Uint8List embBytes = models[0];
+    final Uint8List clsBytes = models[1];
 
     final String resolved = await resolveWebAccelerator(liteRtAccelerator);
     _embedder = await LiteRtInterpreter.fromBytes(

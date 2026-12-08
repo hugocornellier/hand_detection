@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter_litert/native.dart';
 import '../types.dart';
+import '../model_loading/hand_detection_model_downloader.dart'
+    show resolveModelBytesLoader;
+import '../shared/hand_model_files.dart';
 
 /// Gesture recognition using MediaPipe's gesture embedder and classifier models.
 ///
@@ -70,21 +73,27 @@ class GestureRecognizer {
 
   /// Initializes the gesture recognizer by loading TFLite models.
   ///
-  /// Must be called before [recognize].
-  Future<void> initialize({PerformanceConfig? performanceConfig}) async {
+  /// Must be called before [recognize]. [loadModelBytes] loads
+  /// `gesture_embedder.tflite` and `canned_gesture_classifier.tflite` by
+  /// their bare names; null uses the shared default `HandModelDownloader`.
+  Future<void> initialize({
+    PerformanceConfig? performanceConfig,
+    Future<Uint8List> Function(String modelFileName)? loadModelBytes,
+  }) async {
     if (_isInitialized) await dispose();
 
-    const embedderPath =
-        'packages/hand_detection/assets/models/gesture_embedder.tflite';
-    const classifierPath =
-        'packages/hand_detection/assets/models/canned_gesture_classifier.tflite';
+    final load = resolveModelBytesLoader(loadModelBytes);
+    final models = await Future.wait([
+      load(HandModelFiles.gestureEmbedder),
+      load(HandModelFiles.gestureClassifier),
+    ]);
 
     await _initializeWith(
       performanceConfig: performanceConfig,
-      embedderLoader: (options) =>
-          Interpreter.fromAsset(embedderPath, options: options),
-      classifierLoader: (options) =>
-          Interpreter.fromAsset(classifierPath, options: options),
+      embedderLoader: (options) async =>
+          Interpreter.fromBuffer(models[0], options: options),
+      classifierLoader: (options) async =>
+          Interpreter.fromBuffer(models[1], options: options),
     );
   }
 

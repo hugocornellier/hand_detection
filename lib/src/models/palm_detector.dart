@@ -6,6 +6,9 @@ import 'package:meta/meta.dart';
 import 'package:flutter_litert/native.dart';
 import '../shared/hand_geometry.dart';
 import '../util/image_utils.dart';
+import '../model_loading/hand_detection_model_downloader.dart'
+    show resolveModelBytesLoader;
+import '../shared/hand_model_files.dart';
 
 // The [PalmDetection] result type and the pure-Dart box decoding /
 // post-processing live in `shared/hand_geometry.dart` so the web implementation
@@ -92,11 +95,18 @@ class PalmDetector {
   });
 
   /// Initializes the palm detector by loading the TFLite model.
-  Future<void> initialize({PerformanceConfig? performanceConfig}) async {
-    const String assetPath =
-        'packages/hand_detection/assets/models/hand_detection.tflite';
+  ///
+  /// [loadModelBytes] loads `hand_detection.tflite` by its bare name; null
+  /// uses the shared default `HandModelDownloader`.
+  Future<void> initialize({
+    PerformanceConfig? performanceConfig,
+    Future<Uint8List> Function(String modelFileName)? loadModelBytes,
+  }) async {
+    final Uint8List modelBytes = await resolveModelBytesLoader(loadModelBytes)(
+      HandModelFiles.palmDetection,
+    );
     await _initWith(
-      (options) async => Interpreter.fromAsset(assetPath, options: options),
+      (options) async => Interpreter.fromBuffer(modelBytes, options: options),
       performanceConfig,
     );
   }

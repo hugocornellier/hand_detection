@@ -19,6 +19,10 @@ export 'hand_detector_web.dart' show HandDetector;
 
 export '../dart_registration.dart';
 
+// Model loading: runtime download (the default), bundled assets, errors.
+export '../model_loading/hand_detection_model_downloader.dart'
+    show HandModelAssetLoader, HandModelDownloadException, HandModelDownloader;
+
 // opencv_dart has no web build; this resolves to an empty stub on web.
 export '../exports/opencv_exports.dart';
 

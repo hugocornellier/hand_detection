@@ -23,6 +23,7 @@ void main() {
 
         try {
           detector = await HandDetector.create(
+            loadModelBytes: HandModelAssetLoader().call,
             useCompiledModel: true,
             accelerators: {Accelerator.cpu},
             precision: Precision.fp32,

@@ -1,3 +1,46 @@
+## 5.0.0
+
+**Breaking: the package no longer bundles its models.** The four `.tflite`
+files (about 8 MB) are no longer package assets, so apps that do not use
+every model stop shipping them. You choose how the models are obtained with
+the new `loadModelBytes` argument of `HandDetector.create` and
+`HandDetector.initialize` (native and web). See the README section
+"Getting the models".
+
+* By default (nothing passed) the models are downloaded at first use from
+  the `models-v1` GitHub release (on the web from `raw.githubusercontent.com`),
+  checked against their SHA-256 sums and cached, so later runs work offline.
+* New `HandModelDownloader`: progress callback, `prefetch`, `isCached`,
+  `remove`, `clearCache`, retries, `allowedModels`, custom `baseUrl` and
+  cache folder.
+* New `HandModelAssetLoader`: loads models your app bundled at build time,
+  with an optional `fallback` loader (for example a downloader) for the rest.
+* New `HandModelDownloadException` with a message that says how to fix the
+  problem (the command and `pubspec.yaml` line to bundle a missing model).
+* New command line tool `dart run hand_detection:download_models`
+  (`--list`, `--models a,b`, `--all`, `--out`, `--force`) that writes the
+  models into your app's assets.
+* Any `Future<Uint8List> Function(String modelFileName)` works as a custom
+  loader.
+* New dependencies: `crypto`, `http`, `path_provider`.
+
+### Migration
+
+* To keep the 4.x behaviour (models inside the app, fully offline):
+  1. run `dart run hand_detection:download_models --all` in your app (or
+     `--models hand_detection.tflite,hand_landmark_full.tflite` if you do
+     not use gestures);
+  2. add `- assets/hand_detection/models/` under `flutter: assets:` in your
+     app's `pubspec.yaml`;
+  3. pass `loadModelBytes: HandModelAssetLoader().call` to
+     `HandDetector.create` / `initialize`.
+* To download at runtime instead, change no code, but give release builds
+  network access: the Android `INTERNET` permission and the macOS
+  `com.apple.security.network.client` entitlement.
+* Code that loaded `packages/hand_detection/assets/models/*.tflite` from
+  `rootBundle` itself must use one of the loaders above; those assets no
+  longer exist.
+
 ## 4.3.2
 
 * Ready for Flutter 3.50: the package analyzes clean again now that

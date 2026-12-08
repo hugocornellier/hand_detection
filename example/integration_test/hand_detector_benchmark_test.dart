@@ -152,6 +152,7 @@ void main() {
       }
 
       final detector = await HandDetector.create(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
         performanceConfig: const PerformanceConfig.xnnpack(),
@@ -218,6 +219,7 @@ void main() {
 
     test('Benchmark: Live camera simulation (fresh Mat each frame)', () async {
       final detector = await HandDetector.create(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
         performanceConfig: const PerformanceConfig.xnnpack(),

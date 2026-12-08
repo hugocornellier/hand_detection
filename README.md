@@ -12,7 +12,9 @@
 </p>
 
 Flutter implementation of Google's MediaPipe hand detection and landmark models using TensorFlow Lite.
-Completely local: no remote API, just pure on-device, offline detection.
+Completely local: no remote API, just pure on-device detection. The models are
+downloaded once and cached, or bundled into your app at build time for fully
+offline use (see [Getting the models](#getting-the-models)).
  
 <p align="center">
   <img src="assets/screenshots/hand-detection-demo.webp" alt="Hand detection example" width="640">
@@ -20,7 +22,7 @@ Completely local: no remote API, just pure on-device, offline detection.
 
 ## Features
 
-- On-device hand detection, runs fully offline
+- On-device hand detection; runs fully offline once the models are bundled or cached
 - 21-point hand landmarks with **3D depth information** (x, y, z coordinates)
 - Handedness detection (left/right hand)
 - **Gesture recognition**: closed fist, open palm, pointing up, thumbs down, thumbs up, victory, I love you
@@ -28,6 +30,10 @@ Completely local: no remote API, just pure on-device, offline detection.
 - The [example](https://pub.dev/packages/hand_detection/example) app illustrates how to detect and render results on images
 
 ## Quick Start
+
+`HandDetector.create()` downloads the models it needs on first use and caches
+them. To bundle them into your app instead, see
+[Getting the models](#getting-the-models).
 
 ```dart
 import 'dart:io';
@@ -53,6 +59,118 @@ Future main() async {
   await detector.dispose();
 }
 ```
+
+## Getting the models
+
+The package itself ships no model files (it used to bundle all four, about
+8 MB, into every app). You choose how your app gets them, with the
+`loadModelBytes` argument of `HandDetector.create` and
+`HandDetector.initialize`:
+
+| Model file | Size | Used for |
+|---|---|---|
+| `hand_detection.tflite` | 2.3 MB | palm detection (always) |
+| `hand_landmark_full.tflite` | 5.5 MB | 21 landmarks (`HandMode.boxesAndLandmarks`) |
+| `gesture_embedder.tflite` | 0.5 MB | gestures (`enableGestures: true`) |
+| `canned_gesture_classifier.tflite` | 8 KB | gestures (`enableGestures: true`) |
+
+The files are published in the
+[models-v1 release](https://github.com/hugocornellier/hand_detection/releases/tag/models-v1)
+and checked against their SHA-256 sums when downloaded.
+
+**A. Bundle every model at build time** (fully offline). From your app's
+root folder:
+
+```sh
+dart run hand_detection:download_models --all
+```
+
+list the folder in your app's `pubspec.yaml`:
+
+```yaml
+flutter:
+  assets:
+    - assets/hand_detection/models/
+```
+
+and load from the assets:
+
+```dart
+final detector = await HandDetector.create(
+  loadModelBytes: HandModelAssetLoader().call,
+);
+```
+
+**B. Bundle only the models you use.** Without gestures you need two files:
+
+```sh
+dart run hand_detection:download_models --models hand_detection.tflite,hand_landmark_full.tflite
+```
+
+then the same `pubspec.yaml` lines and `HandModelAssetLoader().call` as in A.
+A model that is not bundled throws a `HandModelDownloadException` whose
+message gives the command and the `pubspec.yaml` line that bundle it.
+
+**C. Download at runtime** (the default when you pass nothing). The first
+`create`/`initialize` downloads the files it needs and caches them; later
+runs load them from the cache, offline:
+
+```dart
+// Nothing to pass: a shared HandModelDownloader is the default.
+final detector = await HandDetector.create();
+
+// Or configure it: progress, prefetch whenever the app decides, cache control.
+final downloader = HandModelDownloader(
+  onProgress: (file, received, total) => print('$file $received/$total'),
+);
+await downloader.prefetch(['hand_detection.tflite', 'hand_landmark_full.tflite']);
+final detector2 = await HandDetector.create(loadModelBytes: downloader.call);
+// downloader.isCached(name), downloader.remove(name), downloader.clearCache()
+```
+
+**D. Mix them: some bundled, some downloaded, the rest excluded.** For
+example bundle the detection models and download the gesture models only
+when the user turns gestures on:
+
+```dart
+final loader = HandModelAssetLoader(
+  fallback: HandModelDownloader(
+    allowedModels: {'gesture_embedder.tflite', 'canned_gesture_classifier.tflite'},
+  ).call,
+);
+final detector = await HandDetector.create(loadModelBytes: loader.call);
+```
+
+A file outside `allowedModels` throws at once, without network access.
+
+**Custom.** `loadModelBytes` is any
+`Future<Uint8List> Function(String modelFileName)`, so you can load the
+files from your own server, a file, or an encrypted store. It receives bare
+names such as `hand_landmark_full.tflite`.
+
+Pass the `.call` method (the `implicit_call_tearoffs` lint flags a bare
+loader instance). The bytes are loaded on the calling isolate and sent to
+the detection isolate, so a custom loader may use plugins and `rootBundle`.
+
+The command line tool: `--list` shows the files, `--models a,b` and `--all`
+choose them, `--out <dir>` changes the folder (default
+`assets/hand_detection/models`), and `--force` downloads again. Files that are
+already there and match their SHA-256 are skipped.
+
+### Platform notes for runtime downloads
+
+- **Android:** add
+  `<uses-permission android:name="android.permission.INTERNET"/>` to
+  `android/app/src/main/AndroidManifest.xml`. Debug builds have it already;
+  release builds do not.
+- **macOS:** add the `com.apple.security.network.client` entitlement (set
+  to `true`) to both `macos/Runner/DebugProfile.entitlements` and
+  `macos/Runner/Release.entitlements`.
+- **iOS, Linux, Windows:** nothing to add.
+- **Web:** the files are downloaded from `raw.githubusercontent.com`, which
+  allows cross-origin requests, and cached in the browser's Cache Storage.
+  All four hand models are served there. To host them yourself, serve them
+  with CORS headers and pass `HandModelDownloader(baseUrl: ...)`.
 
 ## Requirements
 

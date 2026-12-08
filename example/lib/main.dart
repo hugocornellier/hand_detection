@@ -651,6 +651,7 @@ class _ExampleState extends State<Example> {
     try {
       await _handDetector?.dispose();
       _handDetector = await HandDetector.create(
+        loadModelBytes: _loadModel,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
         detectorConf: 0.6,
@@ -1553,6 +1554,7 @@ class _LiveCameraScreenState extends State<LiveCameraScreen> {
 
   Future<HandDetector> _createDetector(bool useCompiledModel) {
     return HandDetector.create(
+      loadModelBytes: _loadModel,
       mode: HandMode.boxesAndLandmarks,
       landmarkModel: HandLandmarkModel.full,
       // Explicit for visibility; these match the library defaults (as of
@@ -2222,6 +2224,7 @@ class _VideoFileScreenState extends State<VideoFileScreen> {
 
   Future<HandDetector> _createDetector(bool useCompiledModel) {
     return HandDetector.create(
+      loadModelBytes: _loadModel,
       mode: HandMode.boxesAndLandmarks,
       landmarkModel: HandLandmarkModel.full,
       detectorConf: 0.6,
@@ -3374,3 +3377,9 @@ class _HandTrack {
   bool hasBox = false;
   int missedFrames = 0;
 }
+
+/// Loads the models the app bundled at build time (run
+/// `dart run hand_detection:download_models --all` in this folder) and
+/// downloads any model that is not bundled.
+final Future<Uint8List> Function(String modelFileName) _loadModel =
+    HandModelAssetLoader(fallback: HandModelDownloader().call).call;

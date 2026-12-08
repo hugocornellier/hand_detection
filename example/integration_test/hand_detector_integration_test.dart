@@ -51,7 +51,7 @@ void main() {
       final detector = HandDetector();
       expect(detector.isInitialized, false);
 
-      await detector.initialize();
+      await detector.initialize(loadModelBytes: HandModelAssetLoader().call);
       expect(detector.isInitialized, true);
 
       await detector.dispose();
@@ -62,6 +62,7 @@ void main() {
       final detector = HandDetector();
 
       await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxes,
         landmarkModel: HandLandmarkModel.full,
         detectorConf: 0.6,
@@ -75,13 +76,19 @@ void main() {
 
     testWidgets('should allow dispose then re-initialize', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
       expect(detector.isInitialized, true);
 
       await detector.dispose();
       expect(detector.isInitialized, false);
 
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
       expect(detector.isInitialized, true);
 
       await detector.dispose();
@@ -91,11 +98,15 @@ void main() {
       'should throw StateError when initialize called twice without dispose',
       (tester) async {
         final detector = HandDetector();
-        await detector.initialize(landmarkModel: HandLandmarkModel.full);
+        await detector.initialize(
+          loadModelBytes: HandModelAssetLoader().call,
+          landmarkModel: HandLandmarkModel.full,
+        );
         expect(detector.isInitialized, true);
 
         await expectLater(
-          () => detector.initialize(),
+          () =>
+              detector.initialize(loadModelBytes: HandModelAssetLoader().call),
           throwsA(isA<StateError>()),
         );
 
@@ -105,7 +116,7 @@ void main() {
 
     testWidgets('should handle multiple dispose calls', (tester) async {
       final detector = HandDetector();
-      await detector.initialize();
+      await detector.initialize(loadModelBytes: HandModelAssetLoader().call);
       await detector.dispose();
       expect(detector.isInitialized, false);
 
@@ -160,7 +171,7 @@ void main() {
 
     testWidgets('should throw for invalid image bytes', (tester) async {
       final detector = HandDetector();
-      await detector.initialize();
+      await detector.initialize(loadModelBytes: HandModelAssetLoader().call);
 
       final invalidBytes = Uint8List.fromList([1, 2, 3, 4, 5]);
       await expectLater(() => detector.detect(invalidBytes), throwsA(anything));
@@ -174,6 +185,7 @@ void main() {
       (tester) async {
         final detector = HandDetector();
         await detector.initialize(
+          loadModelBytes: HandModelAssetLoader().call,
           mode: HandMode.boxesAndLandmarks,
           landmarkModel: HandLandmarkModel.full,
         );
@@ -217,7 +229,10 @@ void main() {
 
     testWidgets('should detect hands in second sample image', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/360_F_554788951_fLAy5C8e9bha4caBTWVJN6rvTD0pEVfE.jpg',
@@ -232,6 +247,7 @@ void main() {
     testWidgets('should detect hands with boxes-only mode', (tester) async {
       final detector = HandDetector();
       await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxes,
         landmarkModel: HandLandmarkModel.full,
       );
@@ -261,7 +277,10 @@ void main() {
   group('HandDetector - detectFromMat() method', () {
     testWidgets('should work with pre-decoded image', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       // Load and decode image manually
       final ByteData data = await rootBundle.load(
@@ -294,7 +313,10 @@ void main() {
   group('HandDetector - Different Model Variants', () {
     testWidgets('should work with lite model', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -310,7 +332,10 @@ void main() {
 
     testWidgets('should work with full model', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -326,7 +351,10 @@ void main() {
 
     testWidgets('should work with heavy model', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -344,7 +372,10 @@ void main() {
   group('HandDetector - Landmark and BoundingBox Access', () {
     testWidgets('should access specific landmarks by type', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -373,7 +404,10 @@ void main() {
 
     testWidgets('should have valid landmark coordinates', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -403,7 +437,10 @@ void main() {
 
     testWidgets('should have all 21 landmarks', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -454,6 +491,7 @@ void main() {
       // High confidence threshold
       final strictDetector = HandDetector();
       await strictDetector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
         landmarkModel: HandLandmarkModel.full,
         detectorConf: 0.9,
       );
@@ -461,6 +499,7 @@ void main() {
       // Low confidence threshold
       final lenientDetector = HandDetector();
       await lenientDetector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
         landmarkModel: HandLandmarkModel.full,
         detectorConf: 0.3,
       );
@@ -483,6 +522,7 @@ void main() {
     testWidgets('should respect maxDetections parameter', (tester) async {
       final detector = HandDetector();
       await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
         landmarkModel: HandLandmarkModel.full,
         maxDetections: 1,
       );
@@ -503,7 +543,10 @@ void main() {
   group('HandDetector - Handedness Detection', () {
     testWidgets('should detect handedness for each hand', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -525,7 +568,10 @@ void main() {
   group('HandDetector - Multiple Images', () {
     testWidgets('should process multiple images sequentially', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final images = [
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -549,7 +595,10 @@ void main() {
       tester,
     ) async {
       final detector = HandDetector();
-      await detector.initialize(mode: HandMode.boxes);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        mode: HandMode.boxes,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -573,6 +622,7 @@ void main() {
     testWidgets('should detect gestures when enabled', (tester) async {
       final detector = HandDetector();
       await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
         enableGestures: true,
@@ -599,6 +649,7 @@ void main() {
     testWidgets('should not detect gestures when disabled', (tester) async {
       final detector = HandDetector();
       await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
         enableGestures: false,
@@ -625,6 +676,7 @@ void main() {
     ) async {
       final detector = HandDetector();
       await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
         enableGestures: true,
@@ -654,6 +706,7 @@ void main() {
     ) async {
       final detector = HandDetector();
       await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
         enableGestures: true,
@@ -679,7 +732,10 @@ void main() {
   group('HandDetector - Error Recovery', () {
     testWidgets('should recover after invalid input', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       // First call with invalid bytes should throw
       final invalidBytes = Uint8List.fromList([0, 1, 2, 3]);
@@ -702,7 +758,10 @@ void main() {
       tester,
     ) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -737,7 +796,10 @@ void main() {
   group('HandDetector - Result Consistency', () {
     testWidgets('should produce deterministic results', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -784,6 +846,7 @@ void main() {
   group('HandDetector - isolate detection', () {
     testWidgets('should detect hands in background isolate', (tester) async {
       final detector = await HandDetector.create(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
       );
@@ -812,6 +875,7 @@ void main() {
       tester,
     ) async {
       final detector = await HandDetector.create(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
       );
@@ -844,9 +908,11 @@ void main() {
       tester,
     ) async {
       final first = await HandDetector.create(
+        loadModelBytes: HandModelAssetLoader().call,
         landmarkModel: HandLandmarkModel.full,
       );
       final second = await HandDetector.create(
+        loadModelBytes: HandModelAssetLoader().call,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
       );
@@ -879,6 +945,7 @@ void main() {
 
     testWidgets('should support dispose and re-create', (tester) async {
       final first = await HandDetector.create(
+        loadModelBytes: HandModelAssetLoader().call,
         landmarkModel: HandLandmarkModel.full,
       );
       expect(first.isReady, true);
@@ -886,6 +953,7 @@ void main() {
       expect(first.isReady, false);
 
       final second = await HandDetector.create(
+        loadModelBytes: HandModelAssetLoader().call,
         landmarkModel: HandLandmarkModel.full,
       );
       expect(second.isReady, true);
@@ -905,7 +973,10 @@ void main() {
   group('HandDetector - Landmark Validation', () {
     testWidgets('should have z-coordinates on all landmarks', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       final ByteData data = await rootBundle.load(
         'assets/samples/istockphoto-462908027-612x612.jpg',
@@ -931,7 +1002,10 @@ void main() {
 
     testWidgets('should handle portrait orientation image', (tester) async {
       final detector = HandDetector();
-      await detector.initialize(landmarkModel: HandLandmarkModel.full);
+      await detector.initialize(
+        loadModelBytes: HandModelAssetLoader().call,
+        landmarkModel: HandLandmarkModel.full,
+      );
 
       // img-standing.png is a portrait-oriented image
       final ByteData data = await rootBundle.load(
