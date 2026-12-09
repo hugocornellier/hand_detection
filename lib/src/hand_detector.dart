@@ -2,18 +2,20 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
-import 'package:flutter/services.dart';
 import 'package:flutter_litert/native.dart';
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 import 'types.dart';
 import 'isolate/hand_detector_core.dart';
+import 'model_loading/hand_detection_models.dart';
+import 'shared/hand_model_files.dart';
+import 'shared/hand_model_licenses.dart';
 import 'util/image_utils.dart';
 
 /// Startup payload transferred to the background isolate via [Isolate.spawn].
 class _DetectionIsolateStartupData {
   final SendPort sendPort;
   final TransferableTypedData palmDetectionBytes;
-  final TransferableTypedData handLandmarkBytes;
+  final TransferableTypedData? handLandmarkBytes;
   final TransferableTypedData? gestureEmbedderBytes;
   final TransferableTypedData? gestureClassifierBytes;
   final String modeName;
@@ -37,7 +39,7 @@ class _DetectionIsolateStartupData {
   _DetectionIsolateStartupData({
     required this.sendPort,
     required this.palmDetectionBytes,
-    required this.handLandmarkBytes,
+    this.handLandmarkBytes,
     this.gestureEmbedderBytes,
     this.gestureClassifierBytes,
     required this.modeName,
@@ -105,6 +107,17 @@ class HandDetector {
         '$_pipelineVersion';
   }
 
+  /// The model files a detector with these settings loads.
+  ///
+  /// [HandMode.boxes] loads only the palm detector. [HandMode.boxesAndLandmarks]
+  /// adds the landmark model, and the two gesture models when
+  /// [enableGestures] is true. `dart run hand_detection:download_models`
+  /// bundles exactly these files when it finds these settings in an app.
+  static List<String> modelFilesFor({
+    HandMode mode = HandMode.boxesAndLandmarks,
+    bool enableGestures = false,
+  }) => handModelFilesFor(mode: mode, enableGestures: enableGestures);
+
   _HandDetectorWorker? _worker;
 
   /// Creates a hand detector instance.
@@ -126,6 +139,7 @@ class HandDetector {
   /// await detector.initialize();
   /// ```
   static Future<HandDetector> create({
+    HandModels? models,
     HandMode mode = HandMode.boxesAndLandmarks,
     HandLandmarkModel landmarkModel = HandLandmarkModel.full,
     double detectorConf = 0.5,
@@ -146,6 +160,7 @@ class HandDetector {
   }) async {
     final detector = HandDetector();
     await detector.initialize(
+      models: models,
       mode: mode,
       landmarkModel: landmarkModel,
       detectorConf: detectorConf,
@@ -186,6 +201,16 @@ class HandDetector {
   /// Must be called before [detect] or [detectFromMat].
   /// Calling [initialize] twice without [dispose] throws [StateError].
   ///
+  /// [models] says where the model files come from; the default,
+  /// [HandModels.bundled], reads the files the app bundled with
+  /// `dart run hand_detection:download_models`. Use [HandModels.download] to
+  /// fetch them at runtime instead, [HandModels.bundledThenDownload] for both,
+  /// or [HandModels.custom] to supply the bytes yourself. Only the files of
+  /// this configuration ([modelFilesFor]) are loaded: the gesture models only
+  /// when [enableGestures] is true, and no landmark or gesture model in
+  /// [HandMode.boxes]. A file that cannot be loaded throws a
+  /// [HandModelException].
+  ///
   /// Parameters:
   /// - [mode]: Detection mode (boxes only or boxes + landmarks). Default: [HandMode.boxesAndLandmarks]
   /// - [landmarkModel]: Hand landmark model variant. Default: [HandLandmarkModel.full]
@@ -199,7 +224,8 @@ class HandDetector {
   /// - [interpreterPoolSize]: Number of landmark model interpreter instances (1-10). Default: 1.
   ///   Forced to 1 when a performance delegate (XNNPACK/auto) is enabled.
   /// - [performanceConfig]: TensorFlow Lite performance configuration. Default: auto (optimal per platform)
-  /// - [enableGestures]: Whether to run gesture recognition. Default: false
+  /// - [enableGestures]: Whether to run gesture recognition (needs
+  ///   [HandMode.boxesAndLandmarks]; loads the two gesture models). Default: false
   /// - [gestureMinConfidence]: Minimum confidence for gesture recognition (0.0-1.0). Default: 0.5
   /// - [useCompiledModel]: Use the LiteRT Next [CompiledModel] engine (GPU with
   ///   CPU fallback) instead of the classic Interpreter engine. Default: false.
@@ -215,6 +241,7 @@ class HandDetector {
   ///   [enableTracking] is true (expansion, shift, association IoU, size bounds).
   ///   Ignored when tracking is off. Default: [TrackingConfig] (MediaPipe values).
   Future<void> initialize({
+    HandModels? models,
     HandMode mode = HandMode.boxesAndLandmarks,
     HandLandmarkModel landmarkModel = HandLandmarkModel.full,
     double detectorConf = 0.5,
@@ -239,46 +266,23 @@ class HandDetector {
       throw StateError('HandDetector already initialized');
     }
 
-    const palmPath =
-        'packages/hand_detection/assets/models/hand_detection.tflite';
-    const landmarkPath =
-        'packages/hand_detection/assets/models/hand_landmark_full.tflite';
-
-    final assetFutures = <Future<ByteData>>[
-      rootBundle.load(palmPath),
-      rootBundle.load(landmarkPath),
-    ];
-
-    if (enableGestures) {
-      const embedderPath =
-          'packages/hand_detection/assets/models/gesture_embedder.tflite';
-      const classifierPath =
-          'packages/hand_detection/assets/models/canned_gesture_classifier.tflite';
-      assetFutures.add(rootBundle.load(embedderPath));
-      assetFutures.add(rootBundle.load(classifierPath));
-    }
-
-    final results = await Future.wait(assetFutures);
-
-    final palmBytes = results[0].buffer.asUint8List();
-    final landmarkBytes = results[1].buffer.asUint8List();
-
-    Uint8List? gestureEmbedderBytes;
-    Uint8List? gestureClassifierBytes;
-    if (enableGestures && results.length > 2) {
-      gestureEmbedderBytes = results[2].buffer.asUint8List();
-      gestureClassifierBytes = results[3].buffer.asUint8List();
-    }
+    registerHandModelLicenses();
+    final source = models ?? HandModels.bundled();
+    final files = modelFilesFor(mode: mode, enableGestures: enableGestures);
+    // Loaded here, on the calling isolate (asset bundles and the download
+    // cache need it), then handed to the detection isolate as bytes.
+    final bytes = await Future.wait([for (final f in files) source.load(f)]);
+    final byFile = Map<String, Uint8List>.fromIterables(files, bytes);
 
     final effectivePoolSize = performanceConfig.mode == PerformanceMode.disabled
         ? interpreterPoolSize
         : 1;
 
     await initializeFromBuffers(
-      palmDetectionBytes: palmBytes,
-      handLandmarkBytes: landmarkBytes,
-      gestureEmbedderBytes: gestureEmbedderBytes,
-      gestureClassifierBytes: gestureClassifierBytes,
+      palmDetectionBytes: byFile[HandModelFiles.palmDetection]!,
+      handLandmarkBytes: byFile[HandModelFiles.handLandmark],
+      gestureEmbedderBytes: byFile[HandModelFiles.gestureEmbedder],
+      gestureClassifierBytes: byFile[HandModelFiles.gestureClassifier],
       mode: mode,
       landmarkModel: landmarkModel,
       detectorConf: detectorConf,
@@ -300,13 +304,14 @@ class HandDetector {
 
   /// Initializes the hand detector from pre-loaded model bytes.
   ///
-  /// Used when asset loading from the main isolate is not available, or when
-  /// bytes have already been loaded. Spawns the background isolate with the
-  /// provided model data.
+  /// Used when the bytes have already been loaded. Spawns the background
+  /// isolate with the provided model data. [initialize] with
+  /// [HandModels.custom] does the same and loads only the files it needs.
   ///
   /// Parameters:
   /// - [palmDetectionBytes]: Raw bytes of the palm detection TFLite model
   /// - [handLandmarkBytes]: Raw bytes of the hand landmark TFLite model
+  ///   (required in [HandMode.boxesAndLandmarks], unused in [HandMode.boxes])
   /// - [gestureEmbedderBytes]: Raw bytes of the gesture embedder model (optional; required for gesture recognition)
   /// - [gestureClassifierBytes]: Raw bytes of the gesture classifier model (optional; required for gesture recognition)
   /// - [mode]: Detection mode. Default: [HandMode.boxesAndLandmarks]
@@ -324,7 +329,7 @@ class HandDetector {
   /// - [gestureMinConfidence]: Minimum confidence for gesture recognition. Default: 0.5
   Future<void> initializeFromBuffers({
     required Uint8List palmDetectionBytes,
-    required Uint8List handLandmarkBytes,
+    Uint8List? handLandmarkBytes,
     Uint8List? gestureEmbedderBytes,
     Uint8List? gestureClassifierBytes,
     HandMode mode = HandMode.boxesAndLandmarks,
@@ -346,6 +351,9 @@ class HandDetector {
   }) async {
     if (isReady) {
       throw StateError('HandDetector already initialized');
+    }
+    if (mode == HandMode.boxesAndLandmarks && handLandmarkBytes == null) {
+      throw ArgumentError.notNull('handLandmarkBytes');
     }
 
     final effectivePoolSize = performanceConfig.mode == PerformanceMode.disabled
@@ -622,7 +630,7 @@ class HandDetector {
 
     try {
       final palmBytes = data.palmDetectionBytes.materialize().asUint8List();
-      final landmarkBytes = data.handLandmarkBytes.materialize().asUint8List();
+      final landmarkBytes = data.handLandmarkBytes?.materialize().asUint8List();
 
       Uint8List? embedderBytes;
       Uint8List? classifierBytes;
@@ -759,7 +767,7 @@ class _HandDetectorWorker extends IsolateWorkerBase {
 
   Future<void> initialize({
     required Uint8List palmDetectionBytes,
-    required Uint8List handLandmarkBytes,
+    Uint8List? handLandmarkBytes,
     Uint8List? gestureEmbedderBytes,
     Uint8List? gestureClassifierBytes,
     required HandMode mode,
@@ -800,9 +808,9 @@ class _HandDetectorWorker extends IsolateWorkerBase {
           palmDetectionBytes: TransferableTypedData.fromList([
             palmDetectionBytes,
           ]),
-          handLandmarkBytes: TransferableTypedData.fromList([
-            handLandmarkBytes,
-          ]),
+          handLandmarkBytes: handLandmarkBytes == null
+              ? null
+              : TransferableTypedData.fromList([handLandmarkBytes]),
           gestureEmbedderBytes: gestureEmbedderData,
           gestureClassifierBytes: gestureClassifierData,
           modeName: mode.name,

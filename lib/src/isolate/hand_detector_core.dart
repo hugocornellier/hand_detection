@@ -72,10 +72,14 @@ class HandDetectorCore {
   /// Returns true when the core has been initialized with model data.
   bool get isReady => _palm != null;
 
-  /// Initializes all TFLite models from pre-loaded bytes.
+  /// Initializes the TFLite models [mode] needs from pre-loaded bytes.
+  ///
+  /// [handLandmarkBytes] is required in [HandMode.boxesAndLandmarks]. In
+  /// [HandMode.boxes] neither the landmark model nor the gesture models are
+  /// created, since that mode stops after palm detection.
   Future<void> initializeFromBuffers({
     required Uint8List palmDetectionBytes,
-    required Uint8List handLandmarkBytes,
+    Uint8List? handLandmarkBytes,
     Uint8List? gestureEmbedderBytes,
     Uint8List? gestureClassifierBytes,
     required HandMode mode,
@@ -119,6 +123,11 @@ class HandDetectorCore {
       );
     }
 
+    if (mode == HandMode.boxes) return;
+    if (handLandmarkBytes == null) {
+      throw ArgumentError.notNull('handLandmarkBytes');
+    }
+
     _lm = HandLandmarkModelRunner(poolSize: interpreterPoolSize);
     if (useCompiledModel) {
       await _lm!.initializeCompiledFromBuffer(
@@ -158,7 +167,7 @@ class HandDetectorCore {
 
   /// Runs hand detection directly on the calling thread.
   Future<List<Hand>> detectDirect(cv.Mat image) async {
-    if (_palm == null || _lm == null) {
+    if (_palm == null || (_mode != HandMode.boxes && _lm == null)) {
       throw StateError(
         'HandDetectorCore not initialized. Call initializeFromBuffers() first.',
       );

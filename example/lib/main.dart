@@ -18,6 +18,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:video_player/video_player.dart';
 
+/// Where the example gets its model files: the copies bundled with
+/// `dart run hand_detection:download_models`, and a verified, cached
+/// download for any other file. One instance, so concurrent loads of a file
+/// share one download.
+final HandModels exampleModels = HandModels.bundledThenDownload();
+
 /// Centers [child] in the available space; when the viewport is too small to
 /// fit it, the content scrolls vertically instead of overflowing.
 class _ScrollableCentered extends StatelessWidget {
@@ -620,6 +626,7 @@ class _ExampleState extends State<Example> {
   Size? _originalSize;
 
   bool _isLoading = false;
+  String? _downloadStatus;
   bool _showBoundingBoxes = true;
   bool _showSkeleton = true;
   bool _showLandmarks = true;
@@ -650,7 +657,32 @@ class _ExampleState extends State<Example> {
   Future<void> _initHandDetector() async {
     try {
       await _handDetector?.dispose();
+      _handDetector = null;
+      // Models bundled with `dart run hand_detection:download_models` are read
+      // from the app's assets; any other file is downloaded once, verified and
+      // cached. Downloading ahead of create() shows the progress.
+      final files = HandDetector.modelFilesFor(
+        mode: HandMode.boxesAndLandmarks,
+        enableGestures: _enableGestures,
+      );
+      if ((await exampleModels.missing(files)).isNotEmpty) {
+        await exampleModels.download(
+          files,
+          onProgress: (progress) {
+            if (!mounted) return;
+            final mb = (progress.bytes / 1024 / 1024).toStringAsFixed(1);
+            final totalMb = (progress.totalBytes / 1024 / 1024).toStringAsFixed(
+              1,
+            );
+            setState(
+              () => _downloadStatus =
+                  'Downloading ${progress.file}: $mb / $totalMb MB',
+            );
+          },
+        );
+      }
       _handDetector = await HandDetector.create(
+        models: exampleModels,
         mode: HandMode.boxesAndLandmarks,
         landmarkModel: HandLandmarkModel.full,
         detectorConf: 0.6,
@@ -661,7 +693,7 @@ class _ExampleState extends State<Example> {
         gestureMinConfidence: 0.5,
       );
     } catch (_) {}
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _downloadStatus = null);
   }
 
   @override
@@ -1114,6 +1146,18 @@ class _ExampleState extends State<Example> {
               color: Colors.black54,
               child: const Center(child: CircularProgressIndicator()),
             ),
+          if (_downloadStatus != null)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(_downloadStatus!),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1553,6 +1597,8 @@ class _LiveCameraScreenState extends State<LiveCameraScreen> {
 
   Future<HandDetector> _createDetector(bool useCompiledModel) {
     return HandDetector.create(
+      // Bundled models first, then a verified, cached download.
+      models: exampleModels,
       mode: HandMode.boxesAndLandmarks,
       landmarkModel: HandLandmarkModel.full,
       // Explicit for visibility; these match the library defaults (as of
@@ -2222,6 +2268,8 @@ class _VideoFileScreenState extends State<VideoFileScreen> {
 
   Future<HandDetector> _createDetector(bool useCompiledModel) {
     return HandDetector.create(
+      // Bundled models first, then a verified, cached download.
+      models: exampleModels,
       mode: HandMode.boxesAndLandmarks,
       landmarkModel: HandLandmarkModel.full,
       detectorConf: 0.6,

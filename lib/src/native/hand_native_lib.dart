@@ -19,6 +19,8 @@ export '../ui/hand_overlay.dart';
 export '../hand_detector.dart' show HandDetector;
 export '../models/palm_detector.dart' show PalmDetection;
 export '../dart_registration.dart';
+// Model loading: HandModels (bundled, download, custom) and its errors.
+export '../model_loading/hand_detection_model_loading.dart';
 
 // Re-export the small opencv_dart slice for users who call detectFromMat.
 export '../exports/opencv_exports.dart';

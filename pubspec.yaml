@@ -1,6 +1,6 @@
 name: hand_detection
 description: Hand, gesture and landmark detection using on-device LiteRT (formerly TensorFlow Lite) models
-version: 4.3.2
+version: 5.0.0
 
 repository: "https://github.com/hugocornellier/hand_detection"
 homepage: "https://github.com/hugocornellier/hand_detection"
@@ -35,6 +35,11 @@ dependencies:
   flutter_litert: ^4.1.1
   meta: ^1.19.0
   web: ^1.1.1
+  # Model loading: runtime downloads (http), SHA-256 checks (crypto) and the
+  # on-device download cache (path_provider).
+  crypto: ^3.0.6
+  http: ^1.3.0
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:
@@ -42,12 +47,9 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
 flutter:
-  assets:
-    - assets/models/hand_detection.tflite
-    - assets/models/hand_landmark_full.tflite
-    - assets/models/gesture_embedder.tflite
-    - assets/models/canned_gesture_classifier.tflite
-
+  # No model files ship in the package. Apps bundle the ones they use with
+  # `dart run hand_detection:download_models`, or download them at runtime
+  # with HandModels.download().
   plugin:
     platforms:
       ios:

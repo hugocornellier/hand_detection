@@ -18,6 +18,8 @@ export '../ui/hand_overlay.dart';
 export 'hand_detector_web.dart' show HandDetector;
 
 export '../dart_registration.dart';
+// Model loading: HandModels (bundled, download, custom) and its errors.
+export '../model_loading/hand_detection_model_loading.dart';
 
 // opencv_dart has no web build; this resolves to an empty stub on web.
 export '../exports/opencv_exports.dart';

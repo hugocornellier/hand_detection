@@ -47,3 +47,7 @@ app.*.map.json
 
 # Benchmark results
 /benchmark_results/
+
+# Models fetched at build time by `dart run hand_detection:download_models`
+assets/hand_detection/models/*
+!assets/hand_detection/models/.gitkeep

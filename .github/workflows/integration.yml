@@ -33,6 +33,13 @@ jobs:
       - name: Run unit tests with coverage
         run: flutter test --coverage
 
+      - name: Run model loading unit tests in Chrome
+        if: matrix.flutter-channel == 'stable'
+        run: >-
+          flutter test --platform chrome test/model_loading/
+          test/hand_detection_models_test.dart
+          test/model_usage_map_test.dart
+
       - name: Upload coverage to Codecov
         if: matrix.flutter-channel == 'stable'
         uses: codecov/codecov-action@v5
@@ -43,6 +50,55 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+  integration-web:
+    name: Integration Web (stable)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
+
+      # The example app runs on the web too; this checks model loading in a
+      # browser (Cache Storage, the CORS hosts raw.githubusercontent.com and
+      # Hugging Face).
+      - name: Run model-loading integration test (chromedriver)
+        working-directory: example
+        timeout-minutes: 30
+        run: |
+          "$CHROMEWEBDRIVER/chromedriver" --port=4444 &
+          flutter drive --profile \
+            --driver=test_driver/integration_test.dart \
+            --target=integration_test/model_loading_integration_test.dart \
+            -d web-server --browser-name=chrome \
+            || { cat build/integration_response_data.json || true; exit 1; }
+
   integration-macos:
     name: Integration macOS (${{ matrix.flutter-channel }})
     runs-on: macos-15
@@ -50,6 +106,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         flutter-channel: [stable]
     steps:
@@ -79,6 +136,42 @@ jobs:
       # at a time with a process kill between runs. Running them together
       # causes "Failed to foreground app" / "Error waiting for a debug
       # connection" errors.
+      # `dart run` first runs the dartcv4 native build hook (OpenCV), about 9
+      # minutes cold on macos-15. Cache it as the Linux and Windows jobs do.
+      - name: Read the resolved dartcv4 version
+        id: dartcv4
+        shell: bash
+        run: |
+          version=$(awk '/^  dartcv4:/{f=1} f && /version:/{gsub(/"/, "", $2); print $2; exit}' example/pubspec.lock)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache opencv_dart native build
+        uses: actions/cache@v6
+        with:
+          path: example/.dart_tool/hooks_runner/shared
+          key: opencv-native-macos-dartcv4-${{ steps.dartcv4.outputs.version }}-${{ hashFiles('example/pubspec.yaml') }}
+          restore-keys: opencv-native-macos-dartcv4-${{ steps.dartcv4.outputs.version }}-
+
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
+
       - name: Run integration tests (sequential, one file at a time)
         working-directory: example
         run: |
@@ -86,6 +179,7 @@ jobs:
           TEST_FILES=(
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
+            model_loading_integration_test.dart
           )
           FAILED=()
           for f in "${TEST_FILES[@]}"; do
@@ -122,6 +216,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         flutter-channel: [stable]
     steps:
@@ -144,6 +239,42 @@ jobs:
       - name: Install example dependencies
         run: flutter pub get
         working-directory: example
+
+      # `dart run` first runs the dartcv4 native build hook (OpenCV), about 9
+      # minutes cold on macos-15. Cache it as the Linux and Windows jobs do.
+      - name: Read the resolved dartcv4 version
+        id: dartcv4
+        shell: bash
+        run: |
+          version=$(awk '/^  dartcv4:/{f=1} f && /version:/{gsub(/"/, "", $2); print $2; exit}' example/pubspec.lock)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache opencv_dart native build
+        uses: actions/cache@v6
+        with:
+          path: example/.dart_tool/hooks_runner/shared
+          key: opencv-native-macos-dartcv4-${{ steps.dartcv4.outputs.version }}-${{ hashFiles('example/pubspec.yaml') }}
+          restore-keys: opencv-native-macos-dartcv4-${{ steps.dartcv4.outputs.version }}-
+
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Boot iOS simulator
         run: |
@@ -172,6 +303,7 @@ jobs:
             rm -f "$log"
             echo "::group::iOS integration tests (attempt $attempt/$max)"
             flutter test integration_test/hand_detector_integration_test.dart \
+              integration_test/model_loading_integration_test.dart \
               -d "$SIMULATOR_UDID" --timeout 600s > "$log" 2>&1 &
             pid=$!
             verdict=""
@@ -235,6 +367,25 @@ jobs:
       - name: Install example dependencies
         run: flutter pub get
         working-directory: example
+
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Enable KVM
         run: |
@@ -343,6 +494,25 @@ jobs:
           key: opencv-native-linux-dartcv4-${{ steps.dartcv4.outputs.version }}-${{ hashFiles('example/pubspec.yaml') }}
           restore-keys: opencv-native-linux-dartcv4-${{ steps.dartcv4.outputs.version }}-
 
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
+
       - name: Start Xvfb
         run: |
           /usr/bin/Xvfb :99 -screen 0 1280x1024x24 -ac +extension GLX +render -noreset &
@@ -360,6 +530,7 @@ jobs:
           TEST_FILES=(
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
+            model_loading_integration_test.dart
           )
           FAILED=()
           for f in "${TEST_FILES[@]}"; do
@@ -432,6 +603,25 @@ jobs:
 
       # Windows has the same "Error waiting for a debug connection" bug as
       # macOS when running multiple test files together. Run sequentially.
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
+
       - name: Run integration tests (sequential, one file at a time)
         working-directory: example
         shell: bash
@@ -440,6 +630,7 @@ jobs:
           TEST_FILES=(
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
+            model_loading_integration_test.dart
           )
           FAILED=()
           for f in "${TEST_FILES[@]}"; do

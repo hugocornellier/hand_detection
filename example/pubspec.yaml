@@ -46,6 +46,9 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Used by integration_test/model_loading_integration_test.dart.
+  crypto: ^3.0.6
+  http: ^1.3.0
 
 # opencv_dart (dartcv4) only compiles the listed modules. The video demo needs
 # videoio (VideoCapture/VideoWriter) in addition to image decoding/processing.
@@ -65,3 +68,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/samples/
+    # Models bundled at build time: in this folder, run
+    #   dart run hand_detection:download_models
+    # (no flags: it scans lib/ and bundles the files the app uses). The app
+    # reads them with HandModels.bundledThenDownload().
+    - assets/hand_detection/models/

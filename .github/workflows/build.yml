@@ -79,6 +79,29 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('example/android/**/*.gradle*', 'android/**/*.gradle*') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
+
       - name: Build APK (debug)
         run: |
           for attempt in 1 2 3; do
@@ -95,6 +118,7 @@ jobs:
     runs-on: macos-15
     continue-on-error: ${{ matrix.flutter-channel == 'beta' }}
     strategy:
+      max-parallel: 2
       matrix:
         flutter-channel: [stable]
     steps:
@@ -116,6 +140,29 @@ jobs:
           key: pods-ios-${{ hashFiles('example/ios/Podfile.lock') }}
           restore-keys: pods-ios-
 
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
+
       - name: Build iOS (no codesign)
         run: flutter build ios --debug --no-codesign
         working-directory: example
@@ -125,6 +172,7 @@ jobs:
     runs-on: macos-15
     continue-on-error: ${{ matrix.flutter-channel == 'beta' }}
     strategy:
+      max-parallel: 2
       matrix:
         flutter-channel: [stable]
     steps:
@@ -134,6 +182,29 @@ jobs:
         with:
           channel: ${{ matrix.flutter-channel }}
           cache: true
+
+      - name: Install example dependencies
+        run: flutter pub get
+        working-directory: example
+
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Build macOS
         run: flutter build macos --debug
@@ -182,6 +253,25 @@ jobs:
           key: opencv-native-linux-dartcv4-${{ steps.dartcv4.outputs.version }}-${{ hashFiles('example/pubspec.yaml') }}
           restore-keys: opencv-native-linux-dartcv4-${{ steps.dartcv4.outputs.version }}-
 
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
+
       - name: Build Linux
         run: flutter build linux --debug
         working-directory: example
@@ -223,6 +313,25 @@ jobs:
           path: example/.dart_tool/hooks_runner/shared
           key: opencv-native-windows-dartcv4-${{ steps.dartcv4.outputs.version }}-${{ hashFiles('example/pubspec.yaml') }}
           restore-keys: opencv-native-windows-dartcv4-${{ steps.dartcv4.outputs.version }}-
+
+      # The package ships no models (5.0.0): bundle the ones the example uses
+      # into its assets (mode A), as an app would. The cache keeps the files
+      # between runs; the command still runs every time, so its scan of lib/
+      # is checked too (the example's gesture switch is not a constant, so it
+      # needs all 4 files). `dart run` first runs the dartcv4 build hook.
+      - name: Cache hand_detection models
+        uses: actions/cache@v6
+        with:
+          path: example/assets/hand_detection/models
+          key: hand_detection-models-${{ hashFiles('lib/src/model_loading/hand_detection_model_manifest.dart') }}
+
+      - name: Bundle models (download_models, auto)
+        working-directory: example
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          dart run hand_detection:download_models
+          test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Build Windows
         run: flutter build windows --debug

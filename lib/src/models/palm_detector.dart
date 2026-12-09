@@ -91,16 +91,6 @@ class PalmDetector {
     this.roiScale = 2.6,
   });
 
-  /// Initializes the palm detector by loading the TFLite model.
-  Future<void> initialize({PerformanceConfig? performanceConfig}) async {
-    const String assetPath =
-        'packages/hand_detection/assets/models/hand_detection.tflite';
-    await _initWith(
-      (options) async => Interpreter.fromAsset(assetPath, options: options),
-      performanceConfig,
-    );
-  }
-
   /// Initializes the palm detector from pre-loaded model bytes.
   ///
   /// Used by `HandDetectorCore` to initialize within a background isolate

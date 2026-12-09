@@ -10,6 +10,13 @@
 /// - Rotation-aware cropping for hand alignment
 /// - MediaPipe gesture recognition (optional)
 ///
+/// **Models:** the package ships no model files. Bundle the ones your app
+/// uses with `dart run hand_detection:download_models` (the default,
+/// [HandModels.bundled]), or pass `models:` to download them at runtime
+/// ([HandModels.download]), mix both ([HandModels.bundledThenDownload]) or
+/// supply your own bytes ([HandModels.custom]). See the README section
+/// "Getting the models".
+///
 /// **Quick Start:**
 /// ```dart
 /// import 'package:hand_detection/hand_detection.dart';
@@ -57,6 +64,8 @@
 /// - [PalmDetection]: Raw palm detection result with rotation rectangle data
 /// - [GestureType]: Recognized gesture (thumbUp, victory, closedFist, etc.)
 /// - [GestureResult]: Gesture type with confidence score
+/// - [HandModels]: Where the detector gets its model files
+/// - [HandModelException]: A model file could not be loaded, and why
 ///
 /// **Detection Modes:**
 /// - [HandMode.boxes]: Fast detection returning only bounding boxes

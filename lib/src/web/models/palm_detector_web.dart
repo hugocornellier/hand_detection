@@ -4,7 +4,6 @@ import 'dart:js_interop';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_litert/flutter_litert.dart'
     show computeLetterboxParams, rgbaToRgbFloat32;
 import 'package:flutter_litert/src/web/litertjs_interpreter.dart'
@@ -57,13 +56,12 @@ class PalmDetectorWeb {
   String? get activeAccelerator =>
       _liteRtItp != null ? _activeAccelerator : null;
 
-  Future<void> initialize({String liteRtAccelerator = 'auto'}) async {
+  /// Creates the interpreter from the palm detection model [bytes].
+  Future<void> initialize(
+    Uint8List bytes, {
+    String liteRtAccelerator = 'auto',
+  }) async {
     if (_initialized) await dispose();
-
-    const String assetPath =
-        'packages/hand_detection/assets/models/hand_detection.tflite';
-    final ByteData raw = await rootBundle.load(assetPath);
-    final bytes = raw.buffer.asUint8List();
 
     final String resolved = await resolveWebAccelerator(liteRtAccelerator);
     _liteRtItp = await LiteRtInterpreter.fromBytes(
