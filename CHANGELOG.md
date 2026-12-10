@@ -1,3 +1,105 @@
+## 5.0.0
+
+The package no longer ships its model files (the pub archive drops 8.4 MB).
+By default an app bundles the models its code uses at build time with one
+command, and `initialize()` reads them with no network at runtime. Runtime
+downloads, mixes and custom sources are opt-in. See "Getting the models" in
+the README.
+
+### Breaking
+
+* The `.tflite` files are no longer package assets. Run
+  `dart run hand_detection:download_models` in your app: it finds the models
+  your code uses, downloads them into `assets/hand_detection/models/`
+  (SHA-256 checked) and adds that folder to your `pubspec.yaml`. Without it,
+  `initialize()` throws a `HandModelException` (`notBundled`) that gives the
+  exact command.
+* `HandDetector.create()` and `HandDetector.initialize()` take a new
+  `HandModels? models` parameter (default `HandModels.bundled()`). Existing
+  calls compile unchanged.
+* `initialize()` now loads only the models the configuration uses:
+  `HandMode.boxes` loads only the palm detector (it used to load the landmark
+  model too), and the two gesture models load only when `enableGestures` is
+  true, as before.
+* `PalmDetector`, `HandLandmarkModel`, `GestureRecognizer` and their web
+  counterparts (internal classes under `lib/src/`) lost their asset-path
+  `initialize()`; use `initializeFromBuffer()` / `initializeFromBuffers()`
+  (the web classes' `initialize` now takes the model bytes).
+
+### Added
+
+* `HandModels`, the one way the detector gets its model files:
+  * `HandModels.bundled({directory, bundle})` (default): app assets only,
+    never the network.
+  * `HandModels.download({hosts, allowedModels, cacheDirectory,
+    attemptsPerHost, timeout, httpClient})`: downloads, verifies and caches
+    files, trying each host in order with retries (1 s, 2 s, 4 s backoff).
+    Default hosts: the GitHub `models-v1` release, then the Hugging Face
+    mirror (on the web: `raw.githubusercontent.com`, then Hugging Face, both
+    with CORS).
+  * `HandModels.bundledThenDownload({...})`: bundled files first, then the
+    files in `allowedModels` downloaded; anything else fails with
+    `notAllowed`, without network.
+  * `HandModels.custom(load)`: bytes from your own source.
+  * Instance methods `load`, `missing`, `download(files, onProgress:)`
+    (overall progress, its last event always reaches a fraction of 1.0),
+    `isAvailable`, `remove`, `clearCache`; statics `HandModels.files` (name,
+    size, SHA-256, description) and `HandModels.defaultHosts`.
+* `HandModelException` with `reason` (`ModelErrorReason`: `notBundled`,
+  `notAllowed`, `offline`, `timeout`, `notFound`, `httpError`,
+  `checksumMismatch`, `cacheWriteFailed`), `file`, `attempts` and a message
+  whose first line sums up every attempt and then says what to fix.
+* `ModelDownloadProgress` (file, file index and count, file and total bytes,
+  `fraction`).
+* `dart run hand_detection:download_models`: with no flags it scans your
+  `lib/` for the hand_detection API you use and bundles only those models,
+  printing why (a non-constant choice bundles every model it could need).
+  Flags: `--models a,b`, `--all`, `--list`, `--out`, `--force`, `--host <url>`
+  (repeatable), `--no-pubspec`.
+* `HandDetector.modelFilesFor(mode:, enableGestures:)`: the files a
+  configuration loads.
+* `HandDetector.initializeFromBuffers()` takes `handLandmarkBytes` as
+  optional; it is required only in `HandMode.boxesAndLandmarks`.
+* The detector registers the models' `NOTICE` with Flutter's
+  `LicenseRegistry` ("hand_detection models") the first time it loads
+  models, so `showLicensePage` lists it.
+
+### Licences
+
+* **Model sources and licences are now documented.** The README has a new
+  "Model sources and licences" table (exact upstream file, licence, our
+  changes, SHA-256) and the package has a `NOTICE` file. All four models are
+  Google MediaPipe models under Apache 2.0, as before; nothing about their
+  licence changed. `hand_detection.tflite` is MediaPipe's
+  `palm_detection_full.tflite`, renamed. Apps that bundle or download the
+  models should show the `NOTICE` in their licences screen.
+
+### Migration from 4.x
+
+* Run `dart run hand_detection:download_models` once in your app (again
+  whenever you change which models your code uses), then keep calling
+  `HandDetector.create()` or `initialize()` as before. That is all most apps
+  need.
+* To skip the build step and download the models at runtime instead:
+
+  ```dart
+  final models = HandModels.download();
+  await models.download(
+    HandDetector.modelFilesFor(enableGestures: true),
+    onProgress: (p) => print(p.fraction),
+  );
+  final detector = await HandDetector.create(
+    models: models,
+    enableGestures: true,
+  );
+  ```
+
+  Runtime downloads need the `INTERNET` permission in Android release builds
+  and the `com.apple.security.network.client` entitlement on sandboxed macOS.
+* You called `initialize()` on `PalmDetector`, `HandLandmarkModel` or
+  `GestureRecognizer` directly: load the bytes with `HandModels` and call
+  `initializeFromBuffer()` / `initializeFromBuffers()`.
+
 ## 4.3.2
 
 * Ready for Flutter 3.50: the package analyzes clean again now that

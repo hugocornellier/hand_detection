@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- hand_detection downloads its models at runtime unless the app bundles
+         them (HandModels.download); release builds need this permission. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="hand_detection_example"
         android:name="${applicationName}"

@@ -83,30 +83,6 @@ class HandLandmarkModelRunner {
   HandLandmarkModelRunner({int poolSize = 1})
     : _pool = InterpreterPool(poolSize: poolSize);
 
-  /// Initializes the hand landmark model.
-  ///
-  /// Creates a pool of interpreter instances based on the configured [poolSize].
-  /// Each interpreter is loaded independently, allowing for parallel inference execution.
-  ///
-  /// Parameters:
-  /// - [performanceConfig]: Optional performance configuration for TFLite delegates.
-  Future<void> initialize({PerformanceConfig? performanceConfig}) async {
-    if (_isInitialized) await dispose();
-
-    final String path =
-        'packages/hand_detection/assets/models/hand_landmark_full.tflite';
-
-    await _initializePool(
-      performanceConfig: performanceConfig,
-      loader: (options) async {
-        final interpreter = await Interpreter.fromAsset(path, options: options);
-        interpreter.resizeInputTensor(0, [1, inputSize, inputSize, 3]);
-        interpreter.allocateTensors();
-        return interpreter;
-      },
-    );
-  }
-
   /// Initializes the hand landmark model from pre-loaded model bytes.
   ///
   /// Used by `HandDetectorCore` to initialize within a background isolate
@@ -248,7 +224,7 @@ class HandLandmarkModelRunner {
   Future<HandLandmarks> run(cv.Mat roiImage) async {
     if (!_isInitialized) {
       throw StateError(
-        'HandLandmarkModelRunner not initialized. Call initialize() first.',
+        'HandLandmarkModelRunner not initialized. Call initializeFromBuffer() first.',
       );
     }
 

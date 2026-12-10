@@ -11,7 +11,10 @@ import 'package:flutter_litert/src/web/web_detector_utils.dart'
     show decodeBitmap, WebGpuFallback;
 import 'package:web/web.dart' as web;
 
+import '../model_loading/hand_detection_models.dart';
 import '../shared/hand_geometry.dart' show PalmDetection;
+import '../shared/hand_model_files.dart';
+import '../shared/hand_model_licenses.dart';
 import '../shared/hand_types.dart';
 import 'models/gesture_recognizer_web.dart';
 import 'models/hand_landmark_model_web.dart';
@@ -29,8 +32,19 @@ class HandDetector with WebGpuFallback {
 
   HandDetector();
 
+  /// The model files a detector with these settings loads.
+  ///
+  /// [HandMode.boxes] loads only the palm detector. [HandMode.boxesAndLandmarks]
+  /// adds the landmark model, and the two gesture models when
+  /// [enableGestures] is true.
+  static List<String> modelFilesFor({
+    HandMode mode = HandMode.boxesAndLandmarks,
+    bool enableGestures = false,
+  }) => handModelFilesFor(mode: mode, enableGestures: enableGestures);
+
   /// Creates and initializes a web hand detector in one step.
   static Future<HandDetector> create({
+    HandModels? models,
     HandMode mode = HandMode.boxesAndLandmarks,
     HandLandmarkModel landmarkModel = HandLandmarkModel.full,
     double detectorConf = 0.5,
@@ -49,6 +63,7 @@ class HandDetector with WebGpuFallback {
   }) async {
     final detector = HandDetector();
     await detector.initialize(
+      models: models,
       mode: mode,
       landmarkModel: landmarkModel,
       detectorConf: detectorConf,
@@ -70,6 +85,10 @@ class HandDetector with WebGpuFallback {
   PalmDetectorWeb _palm = PalmDetectorWeb();
   final HandLandmarkModelWeb _landmark = HandLandmarkModelWeb();
   GestureRecognizerWeb? _gesture;
+
+  // Where the model files come from; kept so [swapToWasm] can rebuild the
+  // runners from the same source.
+  HandModels _models = HandModels.bundled();
 
   bool _palmReady = false;
   bool _landmarkReady = false;
@@ -96,7 +115,13 @@ class HandDetector with WebGpuFallback {
     _gesture?.activeAccelerator,
   ]);
 
+  /// Loads the models this configuration needs ([modelFilesFor]) from
+  /// [models] (default: [HandModels.bundled], the files the app bundled with
+  /// `dart run hand_detection:download_models`) and creates the runners.
+  ///
+  /// A file that cannot be loaded throws a [HandModelException].
   Future<void> initialize({
+    HandModels? models,
     HandMode mode = HandMode.boxesAndLandmarks,
     HandLandmarkModel landmarkModel = HandLandmarkModel.full,
     double detectorConf = 0.5,
@@ -125,22 +150,18 @@ class HandDetector with WebGpuFallback {
     _enableGestures = enableGestures;
     _gestureMinConfidence = gestureMinConfidence;
 
+    registerHandModelLicenses();
+    _models = models ?? HandModels.bundled();
+    final bytes = await _loadModels();
+
     _palm = PalmDetectorWeb(
       scoreThreshold: detectorConf,
       nmsIouThreshold: palmNmsIou,
       roiScale: palmRoiScale,
     );
-    await _palm.initialize(liteRtAccelerator: liteRtAccelerator);
+    await _createRunners(bytes, liteRtAccelerator);
     _palmReady = true;
-    if (mode == HandMode.boxesAndLandmarks) {
-      await _landmark.initialize(liteRtAccelerator: liteRtAccelerator);
-    }
     _landmarkReady = true;
-
-    if (enableGestures && mode == HandMode.boxesAndLandmarks) {
-      _gesture = GestureRecognizerWeb(minConfidence: gestureMinConfidence);
-      await _gesture!.initialize(liteRtAccelerator: liteRtAccelerator);
-    }
 
     // Catch slow-but-functional WebGPU stacks (e.g. Firefox) that the
     // error-driven fallback can never see: 'auto' requests that landed on
@@ -171,13 +192,38 @@ class HandDetector with WebGpuFallback {
     } catch (_) {
       // Best-effort: a runner that already errored may not dispose cleanly.
     }
-    await _palm.initialize(liteRtAccelerator: 'wasm');
+    await _createRunners(await _loadModels(), 'wasm');
+  }
+
+  /// Loads the bytes of every model file this configuration uses.
+  Future<Map<String, Uint8List>> _loadModels() async {
+    final files = modelFilesFor(mode: _mode, enableGestures: _enableGestures);
+    final bytes = await Future.wait([for (final f in files) _models.load(f)]);
+    return Map<String, Uint8List>.fromIterables(files, bytes);
+  }
+
+  /// Creates the runners of this configuration from [bytes].
+  Future<void> _createRunners(
+    Map<String, Uint8List> bytes,
+    String liteRtAccelerator,
+  ) async {
+    await _palm.initialize(
+      bytes[HandModelFiles.palmDetection]!,
+      liteRtAccelerator: liteRtAccelerator,
+    );
     if (_mode == HandMode.boxesAndLandmarks) {
-      await _landmark.initialize(liteRtAccelerator: 'wasm');
+      await _landmark.initialize(
+        bytes[HandModelFiles.handLandmark]!,
+        liteRtAccelerator: liteRtAccelerator,
+      );
     }
     if (_enableGestures && _mode == HandMode.boxesAndLandmarks) {
       _gesture = GestureRecognizerWeb(minConfidence: _gestureMinConfidence);
-      await _gesture!.initialize(liteRtAccelerator: 'wasm');
+      await _gesture!.initialize(
+        bytes[HandModelFiles.gestureEmbedder]!,
+        bytes[HandModelFiles.gestureClassifier]!,
+        liteRtAccelerator: liteRtAccelerator,
+      );
     }
   }
 

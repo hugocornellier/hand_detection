@@ -57,7 +57,11 @@ class _WebDemoScreenState extends State<WebDemoScreen> {
       _error = null;
     });
     try {
+      // This demo bundles no models: HandModels.download() fetches the files
+      // it uses from raw.githubusercontent.com (then Hugging Face) on first
+      // use, verifies them and caches them in the browser's Cache Storage.
       final detector = await HandDetector.create(
+        models: HandModels.download(),
         mode: HandMode.boxesAndLandmarks,
         detectorConf: 0.5,
         maxDetections: 10,

@@ -29,6 +29,14 @@ Completely local: no remote API, just pure on-device, offline detection.
 
 ## Quick Start
 
+The package ships no model files. Bundle the ones your code uses first, from
+your app's root folder (see [Getting the models](#getting-the-models) for
+runtime downloads and the other options):
+
+```bash
+dart run hand_detection:download_models
+```
+
 ```dart
 import 'dart:io';
 import 'package:hand_detection/hand_detection.dart';
@@ -53,6 +61,152 @@ Future main() async {
   await detector.dispose();
 }
 ```
+
+## Getting the models
+
+The package ships no model files. By default your app bundles the models it
+uses at build time, and `initialize()` reads them from the app's assets with no
+network at runtime. Runtime downloads are opt-in.
+
+| File | Size | Needed for | Licence |
+|------|------|------------|---------|
+| `hand_detection.tflite` | 2.3 MB | palm detector, every mode | Apache 2.0 (Google MediaPipe) |
+| `hand_landmark_full.tflite` | 5.5 MB | `HandMode.boxesAndLandmarks` (the default) | Apache 2.0 (Google MediaPipe) |
+| `gesture_embedder.tflite` | 0.5 MB | `enableGestures: true` | Apache 2.0 (Google MediaPipe) |
+| `canned_gesture_classifier.tflite` | 8 KB | `enableGestures: true` | Apache 2.0 (Google MediaPipe) |
+
+`initialize()` loads only what the detector's configuration needs: the palm
+detector, plus the landmark model in `HandMode.boxesAndLandmarks`, plus the two
+gesture models when `enableGestures` is true (gestures need landmarks, so
+`HandMode.boxes` loads neither). `HandDetector.modelFilesFor(mode: ...,
+enableGestures: ...)` returns that list, and
+`dart run hand_detection:download_models --list` prints the table with SHA-256
+sums. See [Model sources and licences](#model-sources-and-licences).
+
+The files come from the
+[`models-v1` release](https://github.com/hugocornellier/hand_detection/releases/tag/models-v1),
+with [Hugging Face](https://huggingface.co/hugocornellier/hand_detection-models)
+as a backup host. Every file is checked against its SHA-256, whichever host
+served it.
+
+**A. Bundled, chosen for you (the default)**
+
+From your app's root folder:
+
+```bash
+dart run hand_detection:download_models
+```
+
+The command scans your `lib/` for the hand_detection API you use
+(`HandDetector`, `mode: HandMode.boxes`, `enableGestures: true`, ...), prints
+what it found and why, downloads only those files into
+`assets/hand_detection/models/` and adds that folder to your `pubspec.yaml`
+assets (`--no-pubspec` to skip). When a choice is not a constant (for example
+`enableGestures: userChoice`), it bundles every model that choice could need.
+Then:
+
+```dart
+final detector = await HandDetector.create(); // = models: HandModels.bundled()
+```
+
+Run the command again whenever you change which models your code uses.
+
+**B. Bundled, chosen by you**
+
+```bash
+dart run hand_detection:download_models --models hand_detection.tflite,hand_landmark_full.tflite
+# or every file:
+dart run hand_detection:download_models --all
+```
+
+The runtime code is the same as A. Asking for a model that was not bundled
+throws a `HandModelException` with reason `notBundled`, whose message gives
+the exact command and `pubspec.yaml` line that add it.
+
+**C. Downloaded at runtime**
+
+No build step. The files are downloaded on first use (or when you call
+`download`), checked and cached in the app's support folder (browser storage
+on the web):
+
+```dart
+final models = HandModels.download();
+final files = HandDetector.modelFilesFor(enableGestures: true);
+if ((await models.missing(files)).isNotEmpty) {
+  await models.download(files, onProgress: (p) {
+    print('${p.file}: ${(p.fraction * 100).round()}%'); // reaches 1.0
+  });
+}
+final detector = await HandDetector.create(
+  models: models,
+  enableGestures: true,
+);
+// models.isAvailable(file), models.remove(file), models.clearCache()
+```
+
+Each host gets 3 attempts (backoff 1 s, 2 s, 4 s) for network errors,
+timeouts, HTTP 408, 429 and 5xx and wrong bytes; a 403 or 404 moves to the
+next host at once. `hosts:` replaces the default hosts; spread
+`HandModels.defaultHosts` to keep them as fallbacks:
+
+```dart
+HandModels.download(
+  hosts: ['https://models.example.com/hand', ...HandModels.defaultHosts],
+  attemptsPerHost: 3,
+  timeout: const Duration(seconds: 30),
+);
+```
+
+A host is a base URL; the file name is appended to it. Your own host can serve
+any subset of the files: the SHA-256 check makes every host safe.
+
+**D. Some bundled, some downloaded, the rest excluded**
+
+Bundle the palm detector and the landmark model (the `--models` line of B, or
+A with gestures off in your code), download the gesture models only when the
+user turns gestures on, and never fetch anything else:
+
+```dart
+final models = HandModels.bundledThenDownload(
+  allowedModels: {'gesture_embedder.tflite', 'canned_gesture_classifier.tflite'},
+);
+final detector = await HandDetector.create(
+  models: models,
+  enableGestures: true,
+);
+```
+
+Bundled files are read from the assets; files in `allowedModels` are
+downloaded as in C. Anything else fails at once with reason `notAllowed`,
+without touching the network.
+
+**Your own source**
+
+```dart
+final models = HandModels.custom((file) => myStorage.read(file));
+final detector = await HandDetector.create(models: models);
+```
+
+The function gets a file name from the table above and returns its bytes
+(your own server with authentication, an expansion file, ...).
+
+### Network notes for runtime downloads (C and D)
+
+- **Android:** release builds need
+  `<uses-permission android:name="android.permission.INTERNET"/>` in
+  `android/app/src/main/AndroidManifest.xml` (debug builds have it already).
+- **macOS:** a sandboxed app needs
+  `<key>com.apple.security.network.client</key><true/>` in both
+  `macos/Runner/DebugProfile.entitlements` and `Release.entitlements`.
+- **iOS, Linux, Windows:** nothing to add.
+- **Web:** hosts must send CORS headers. The web default hosts
+  (`raw.githubusercontent.com` and Hugging Face) do; GitHub release downloads
+  do not.
+
+Without network access the download fails with a `HandModelException` whose
+first line sums up every attempt (for example `GitHub 3x offline; Hugging Face
+3x offline`) and then says what to fix. Bundle the models (A or B) for apps
+that must work offline.
 
 ## Requirements
 
@@ -325,11 +479,10 @@ Enable gesture recognition to classify hand poses into 7 gestures:
 ### Enabling Gestures
 
 ```dart
-final detector = HandDetector(
+final detector = await HandDetector.create(
   enableGestures: true,
   gestureMinConfidence: 0.5, // optional, default 0.5
 );
-await detector.initialize();
 
 final hands = await detector.detect(imageBytes);
 for (final hand in hands) {
@@ -340,7 +493,9 @@ for (final hand in hands) {
 }
 ```
 
-Gesture recognition uses a two-stage pipeline (gesture embedder + classifier) and requires `HandMode.boxesAndLandmarks` (the default mode).
+Gesture recognition uses a two-stage pipeline (gesture embedder + classifier) and requires `HandMode.boxesAndLandmarks` (the default mode). The two gesture models are loaded only when `enableGestures` is true.
+
+Uses Google MediaPipe's gesture embedder and canned gesture classifier (Apache 2.0); see [Model sources and licences](#model-sources-and-licences).
 
 ## Detection Modes
 
@@ -349,18 +504,18 @@ This package supports two detection modes:
 | Mode | Features | Speed |
 |------|----------|-------|
 | **boxesAndLandmarks** (default) | Bounding boxes + 21 landmarks + handedness | Standard |
-| **boxes** | Bounding boxes only | Faster |
+| **boxes** | Bounding boxes only (loads only the palm detector model) | Faster |
 
 ### Code Examples
 
 ```dart
 // Full mode (default): bounding boxes + 21 landmarks + handedness
-final detector = HandDetector(
+final detector = await HandDetector.create(
   mode: HandMode.boxesAndLandmarks,
 );
 
 // Fast mode: bounding boxes only
-final detector = HandDetector(
+final detector = await HandDetector.create(
   mode: HandMode.boxes,
 );
 ```
@@ -548,3 +703,27 @@ All inference runs automatically in a background isolate: the UI thread is never
 
 The [sample code](https://pub.dev/packages/hand_detection/example) from the pub.dev example tab includes a
 Flutter app that paints detections onto an image: bounding boxes and 21-point hand landmarks with skeleton connections.
+
+## Model sources and licences
+
+The Dart code in this package is Apache 2.0 (see [`LICENSE`](LICENSE)). All four model files are Google MediaPipe models, also under Apache 2.0, and may be used commercially under its conditions.
+
+| File | What it does | Original source (exact version) | Maker | Code licence | Weights licence | Training data and its terms | Commercial use | Our modifications | SHA-256 (first 16) |
+|---|---|---|---|---|---|---|---|---|---|
+| `hand_detection.tflite` | Palm detector (full) | https://storage.googleapis.com/mediapipe-assets/palm_detection_full.tflite | Google LLC (MediaPipe) | Apache-2.0 | Apache-2.0 ([Hand Tracking (Lite/Full) model card, Oct 2021](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Hand%20Tracking%20(Lite_Full)%20with%20Fairness%20Oct%202021.pdf)) | Described in Google's model card | Yes (Apache-2.0 conditions) | Renamed from `palm_detection_full.tflite`; bytes unchanged | `1b14e9422c6ad006` |
+| `hand_landmark_full.tflite` | 21 hand landmarks and handedness (full) | https://storage.googleapis.com/mediapipe-assets/hand_landmark_full.tflite | Google LLC (MediaPipe) | Apache-2.0 | Apache-2.0 (same card) | Described in Google's model card | Yes (Apache-2.0 conditions) | None | `11c272b891e1a99a` |
+| `gesture_embedder.tflite` | Gesture embedding from hand landmarks | https://storage.googleapis.com/mediapipe-assets/gesture_recognizer/gesture_embedder.tflite | Google LLC (MediaPipe) | Apache-2.0 | Apache-2.0 (MediaPipe repository licence; the [gesture model card](https://storage.googleapis.com/mediapipe-assets/gesture_recognizer/model_card_hand_gesture_classification_with_faireness_2022.pdf) has no licence line of its own) | Described in Google's model card | Yes (Apache-2.0 conditions) | None | `54abe78de1d1cd5e` |
+| `canned_gesture_classifier.tflite` | Classifies the built-in gestures | Member `hand_gesture_recognizer.task/canned_gesture_classifier.tflite` of https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task (float16, version 1) | Google LLC (MediaPipe) | Apache-2.0 | Apache-2.0 (as for the embedder) | Described in Google's model card | Yes (Apache-2.0 conditions) | Extracted from the nested `.task` zip as stored; bytes unchanged | `62a87ded76da0515` |
+
+### What your app must do
+
+- Give your users a copy of the Apache License 2.0 and keep the attribution to Google LLC / MediaPipe. Reproducing this package's [`NOTICE`](NOTICE) in your app's licences screen does both. Flutter's built-in licence page collects each package's `LICENSE` file but not a file named `NOTICE`, so this package adds it for you: the first time a detector loads its models, it registers the `NOTICE` text with `LicenseRegistry` under "hand_detection models", and `showLicensePage` lists it. If your app shows licences some other way, include the `NOTICE` there.
+- If you modify a model file and redistribute it, Apache-2.0 section 4(b) requires a prominent notice that you changed it.
+
+### Where the files are hosted
+
+This package ships no model files on pub.dev. Each file is published unchanged as an asset of the [`models-v1` GitHub release](https://github.com/hugocornellier/hand_detection/releases/tag/models-v1), and mirrored on Hugging Face at [hugocornellier/hand_detection-models](https://huggingface.co/hugocornellier/hand_detection-models), pinned to commit `169159798e8c789dff235246597ce188b806504f`. Whichever host a file comes from, the downloader and `dart run hand_detection:download_models` check it against the SHA-256 in this package's built-in table.
+
+### Only the models you use
+
+An app gets only the models its code uses. `dart run hand_detection:download_models` with no flags (`--auto`) scans your app's `lib/` code and bundles only those files; `--models a,b` and `--all` choose explicitly. At runtime, `initialize()` loads only what your configuration needs: `HandMode.boxes` loads only the palm detector, and the two gesture models load only when gesture recognition is turned on (`enableGestures: true`).

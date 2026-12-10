@@ -15,7 +15,10 @@ import '../types.dart';
 /// Usage:
 /// ```dart
 /// final recognizer = GestureRecognizer();
-/// await recognizer.initialize();
+/// await recognizer.initializeFromBuffers(
+///   embedderBytes: embedderBytes,
+///   classifierBytes: classifierBytes,
+/// );
 ///
 /// final gesture = await recognizer.recognize(
 ///   landmarks: hand.landmarks,
@@ -67,26 +70,6 @@ class GestureRecognizer {
   /// - [minConfidence]: Minimum confidence (0.0-1.0) for a gesture to be recognized.
   ///   Defaults to 0.5. Set to 0.0 to always return the most likely gesture.
   GestureRecognizer({this.minConfidence = 0.5});
-
-  /// Initializes the gesture recognizer by loading TFLite models.
-  ///
-  /// Must be called before [recognize].
-  Future<void> initialize({PerformanceConfig? performanceConfig}) async {
-    if (_isInitialized) await dispose();
-
-    const embedderPath =
-        'packages/hand_detection/assets/models/gesture_embedder.tflite';
-    const classifierPath =
-        'packages/hand_detection/assets/models/canned_gesture_classifier.tflite';
-
-    await _initializeWith(
-      performanceConfig: performanceConfig,
-      embedderLoader: (options) =>
-          Interpreter.fromAsset(embedderPath, options: options),
-      classifierLoader: (options) =>
-          Interpreter.fromAsset(classifierPath, options: options),
-    );
-  }
 
   /// Initializes the gesture recognizer from pre-loaded model bytes.
   ///
@@ -259,7 +242,7 @@ class GestureRecognizer {
   }) async {
     if (!_isInitialized) {
       throw StateError(
-        'GestureRecognizer not initialized. Call initialize() first.',
+        'GestureRecognizer not initialized. Call initializeFromBuffers() first.',
       );
     }
 

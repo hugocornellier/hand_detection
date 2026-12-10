@@ -2,7 +2,6 @@
 
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_litert/src/web/litertjs_interpreter.dart'
     show LiteRtInterpreter;
 import 'package:flutter_litert/src/web/web_detector_utils.dart'
@@ -34,17 +33,14 @@ class GestureRecognizerWeb {
   String? get activeAccelerator =>
       _embedder != null ? _activeAccelerator : null;
 
-  Future<void> initialize({String liteRtAccelerator = 'auto'}) async {
+  /// Creates the interpreters from the gesture embedder bytes [embBytes] and
+  /// the gesture classifier bytes [clsBytes].
+  Future<void> initialize(
+    Uint8List embBytes,
+    Uint8List clsBytes, {
+    String liteRtAccelerator = 'auto',
+  }) async {
     if (_initialized) await dispose();
-
-    const embedderPath =
-        'packages/hand_detection/assets/models/gesture_embedder.tflite';
-    const classifierPath =
-        'packages/hand_detection/assets/models/canned_gesture_classifier.tflite';
-    final embBytes = (await rootBundle.load(embedderPath)).buffer.asUint8List();
-    final clsBytes = (await rootBundle.load(
-      classifierPath,
-    )).buffer.asUint8List();
 
     final String resolved = await resolveWebAccelerator(liteRtAccelerator);
     _embedder = await LiteRtInterpreter.fromBytes(

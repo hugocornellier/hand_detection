@@ -3,7 +3,6 @@
 import 'dart:js_interop';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_litert/flutter_litert.dart' show rgbaToRgbFloat32;
 import 'package:flutter_litert/src/web/litertjs_interpreter.dart'
     show LiteRtInterpreter;
@@ -44,13 +43,12 @@ class HandLandmarkModelWeb {
   String? get activeAccelerator =>
       _liteRtItp != null ? _activeAccelerator : null;
 
-  Future<void> initialize({String liteRtAccelerator = 'auto'}) async {
+  /// Creates the interpreter from the hand landmark model [bytes].
+  Future<void> initialize(
+    Uint8List bytes, {
+    String liteRtAccelerator = 'auto',
+  }) async {
     if (_initialized) await dispose();
-
-    const String assetPath =
-        'packages/hand_detection/assets/models/hand_landmark_full.tflite';
-    final ByteData raw = await rootBundle.load(assetPath);
-    final bytes = raw.buffer.asUint8List();
 
     final String resolved = await resolveWebAccelerator(liteRtAccelerator);
     _liteRtItp = await LiteRtInterpreter.fromBytes(
