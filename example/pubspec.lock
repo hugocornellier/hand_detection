@@ -114,7 +114,7 @@ packages:
     source: hosted
     version: "0.3.4+2"
   crypto:
-    dependency: "direct dev"
+    dependency: transitive
     description:
       name: crypto
       sha256: c8ea0233063ba03258fbcf2ca4d6dadfefe14f02fab57702265467a19f27fadf
@@ -262,11 +262,12 @@ packages:
   flutter_litert:
     dependency: "direct main"
     description:
-      name: flutter_litert
-      sha256: "0a47f5e2070c923550648fd92340b058b8e418e8590863e94d0686c2525a37c1"
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.1.1"
+      path: "."
+      ref: c24d0029b8dedd4e10cac89464e31e14f345acd9
+      resolved-ref: c24d0029b8dedd4e10cac89464e31e14f345acd9
+      url: "https://github.com/hcornellier/flutter_litert.git"
+    source: git
+    version: "4.4.0"
   flutter_plugin_android_lifecycle:
     dependency: transitive
     description:
@@ -304,7 +305,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "5.0.0"
+    version: "5.0.1"
   hooks:
     dependency: transitive
     description:
@@ -322,7 +323,7 @@ packages:
     source: hosted
     version: "0.15.6"
   http:
-    dependency: "direct dev"
+    dependency: transitive
     description:
       name: http
       sha256: bb2ce4590bc2667c96f318d68cac1b5a7987ec819351d32b1c987239a815e007

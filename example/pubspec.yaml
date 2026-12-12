@@ -19,12 +19,14 @@ dependencies:
   hand_detection:
     path: ../
   # Direct dependency so the example can import OneEuroFilter from flutter_litert.
-  flutter_litert: ^4.1.1
+  flutter_litert: ^4.4.0
   flutter_colorpicker: ^1.1.0
   camera: ^0.12.0
   camera_desktop: ^2.0.0
   sensors_plus: ^6.1.1
   video_player: ^2.9.2
+  # The app's own use, and integration_test/model_loading_integration_test.dart
+  # compares the package's cache folder with getApplicationSupportDirectory().
   path_provider: ^2.1.5
 
 # video_player_avfoundation 2.9.7's macOS Swift Package imports the iOS-only
@@ -39,6 +41,12 @@ dependencies:
 dependency_overrides:
   video_player_avfoundation:
     path: ../third_party/video_player_avfoundation
+  # CI only, until flutter_litert 4.4.0 is on pub.dev (remove with the root
+  # package's override).
+  flutter_litert:
+    git:
+      url: https://github.com/hcornellier/flutter_litert.git
+      ref: c24d0029b8dedd4e10cac89464e31e14f345acd9
 
 dev_dependencies:
   flutter_test:
@@ -46,9 +54,6 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  # Used by integration_test/model_loading_integration_test.dart.
-  crypto: ^3.0.6
-  http: ^1.3.0
 
 # opencv_dart (dartcv4) only compiles the listed modules. The video demo needs
 # videoio (VideoCapture/VideoWriter) in addition to image decoding/processing.
