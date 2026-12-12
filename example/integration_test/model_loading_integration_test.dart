@@ -16,14 +16,18 @@
 //     --target=integration_test/model_loading_integration_test.dart \
 //     -d web-server --browser-name=chrome
 
-import 'package:crypto/crypto.dart';
+// sha256Hex is the package's own SHA-256, not part of its public API.
+// ignore_for_file: implementation_imports
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hand_detection/hand_detection.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
+import 'package:hand_detection/src/model_loading/core/model_sha256.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'model_loading_files.dart';
 
 /// The palm detector: every configuration loads it.
 const String palmFile = 'hand_detection.tflite';
@@ -60,6 +64,10 @@ final String huggingFaceHost = HandModels.defaultHosts.firstWhere(
 /// The standard sample image of the package's other integration tests.
 const String _sampleImage = 'assets/samples/istockphoto-462908027-612x612.jpg';
 const Duration _noHang = Duration(minutes: 3);
+
+/// Skips a test that needs a file system (the web keeps downloads in Cache
+/// Storage).
+const Object _nativeOnly = kIsWeb ? 'native platforms only' : false;
 
 /// Runs the standard detection (boxes, landmarks and handedness on the
 /// sample image; gestures too when [enableGestures]) with [models] (null:
@@ -133,7 +141,7 @@ void expectBaseline(List<Hand> hands) {
 void expectVerified(String name, Uint8List bytes) {
   final entry = HandModels.files.firstWhere((f) => f.name == name);
   expect(bytes.length, entry.sizeBytes, reason: name);
-  expect(sha256.convert(bytes).toString(), entry.sha256, reason: name);
+  expect(sha256Hex(bytes), entry.sha256, reason: name);
 }
 
 void main() {
@@ -262,16 +270,21 @@ void main() {
     tearDown(clearDownloads);
 
     test('download with progress, cache, remove and clearCache', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
-      final models = HandModels.download(httpClient: client);
-      final names = [classifierFile, embedderFile];
+      final fetcher = _CountingFetcher();
+      final models = HandModels.download(fetcher: fetcher);
+      final names = [classifierFile, landmarkFile];
       expect(await models.missing(names), names);
 
       final events = <ModelDownloadProgress>[];
       await models.download(names, onProgress: events.add).timeout(_noHang);
       expect(events, isNotEmpty);
       expect(events.last.fraction, 1.0);
+      // The body is streamed: progress moves while the 5.5 MB landmark model
+      // arrives (the 8 KB classifier can come in a single chunk).
+      final partial = events.where(
+        (e) => e.file == landmarkFile && e.fileBytes < e.fileTotal,
+      );
+      expect(partial.length, greaterThan(1), reason: '$landmarkFile progress');
       expect(events.last.bytes, events.last.totalBytes);
       for (var i = 1; i < events.length; i++) {
         expect(
@@ -282,37 +295,93 @@ void main() {
       }
       expect(events.map((e) => e.file).toSet(), names.toSet());
       expect(await models.missing(names), isEmpty);
-      final requests = client.requests;
+      final folder = await models.debugCacheDirectory(classifierFile);
+      if (kIsWeb) {
+        expect(folder, isNull, reason: 'the web uses Cache Storage');
+      } else {
+        for (final name in names) {
+          expect(
+            fileLength('$folder$pathSeparator$name'),
+            HandModels.files.firstWhere((f) => f.name == name).sizeBytes,
+            reason: '$name stored in the default folder',
+          );
+        }
+      }
+      final requests = fetcher.requests;
       expect(requests, 2);
 
-      // Served from the cache: a client that throws is never used.
-      final offline = HandModels.download(httpClient: _ThrowingClient());
+      // Served from the cache: a fetcher that throws is never used.
+      final offline = HandModels.download(fetcher: _ThrowingFetcher());
       expectVerified(classifierFile, await offline.load(classifierFile));
-      expectVerified(embedderFile, await offline.load(embedderFile));
+      expectVerified(landmarkFile, await offline.load(landmarkFile));
 
       // Nothing left to download: one final event at 1.0, no request.
       final again = <ModelDownloadProgress>[];
       await models.download(names, onProgress: again.add);
       expect(again.single.fraction, 1.0);
-      expect(client.requests, requests);
+      expect(fetcher.requests, requests);
 
       await models.remove(classifierFile);
       expect(await models.isAvailable(classifierFile), isFalse);
-      expect(await models.isAvailable(embedderFile), isTrue);
+      expect(await models.isAvailable(landmarkFile), isTrue);
+      if (kIsWeb) {
+        await models.clearCache();
+        expect(await models.isAvailable(landmarkFile), isFalse);
+        return;
+      }
+      // clearCache removes the package's model files and partial downloads
+      // of them, and nothing else in the folder.
+      final foreign = '$folder${pathSeparator}app_file.txt';
+      writeBytes(foreign, 'kept'.codeUnits);
+      final part = '$folder$pathSeparator$classifierFile.4242.9f3a.part';
+      writeBytes(part, [0]);
       await models.clearCache();
-      expect(await models.isAvailable(embedderFile), isFalse);
+      expect(await models.isAvailable(landmarkFile), isFalse);
+      expect(fileExists('$folder$pathSeparator$landmarkFile'), isFalse);
+      expect(fileExists(part), isFalse, reason: 'partial download removed');
+      expect(readBytes(foreign), 'kept'.codeUnits, reason: 'other file kept');
+      deleteFile(foreign);
     });
 
+    test('clearCache keeps the app files of a cacheDirectory folder', () async {
+      // An app folder passed as is, with the app's own files in it.
+      final appFolder = createTempFolder('app_folder_');
+      addTearDown(() => deleteFolder(appFolder));
+      String inFolder(String name) => '$appFolder$pathSeparator$name';
+      writeBytes(inFolder('notes.txt'), 'the app own file'.codeUnits);
+      createFolder(inFolder('photos'));
+      final photo = '${inFolder('photos')}$pathSeparator$classifierFile';
+      writeBytes(photo, [7]);
+
+      final fetcher = _CountingFetcher();
+      final models = HandModels.download(
+        cacheDirectory: appFolder,
+        fetcher: fetcher,
+      );
+      await models.download([classifierFile]).timeout(_noHang);
+      expect(fileExists(inFolder(classifierFile)), isTrue);
+      await models.clearCache();
+      expect(await models.isAvailable(classifierFile), isFalse);
+      expect(fileExists(inFolder(classifierFile)), isFalse);
+      expect(readBytes(inFolder('notes.txt')), 'the app own file'.codeUnits);
+      expect(readBytes(photo), [7]);
+      // Downloads work again after clearCache.
+      expectVerified(
+        classifierFile,
+        await models.load(classifierFile).timeout(_noHang),
+      );
+      expect(fetcher.requests, 2);
+    }, skip: _nativeOnly);
+
     test('concurrent loads of one file share one download', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
-      final models = HandModels.download(httpClient: client);
+      final fetcher = _CountingFetcher();
+      final models = HandModels.download(fetcher: fetcher);
       final results = await Future.wait([
         models.load(classifierFile),
         models.load(classifierFile),
         models.load(classifierFile),
       ]).timeout(_noHang);
-      expect(client.requests, 1);
+      expect(fetcher.requests, 1);
       for (final bytes in results) {
         expectVerified(classifierFile, bytes);
       }
@@ -329,44 +398,42 @@ void main() {
     tearDown(clearDownloads);
 
     test('one bundled, one downloaded, one excluded (notAllowed)', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
+      final fetcher = _CountingFetcher();
       final models = HandModels.bundledThenDownload(
         bundle: _SubsetBundle({palmFile}),
         allowedModels: {classifierFile},
-        httpClient: client,
+        fetcher: fetcher,
       );
 
       expectVerified(palmFile, await models.load(palmFile));
-      expect(client.requests, 0, reason: 'bundled: no download');
+      expect(fetcher.requests, 0, reason: 'bundled: no download');
 
       expectVerified(
         classifierFile,
         await models.load(classifierFile).timeout(_noHang),
       );
-      expect(client.requests, 1, reason: 'downloaded');
+      expect(fetcher.requests, 1, reason: 'downloaded');
 
       final error = await _failure(models.load(landmarkFile));
       expect(error.reason, ModelErrorReason.notAllowed);
       expect(error.file, landmarkFile);
       expect(error.message, contains('excluded'));
-      expect(client.requests, 1, reason: 'excluded: no network');
+      expect(fetcher.requests, 1, reason: 'excluded: no network');
 
       // The detector needs the excluded landmark model, so it fails the
       // same way.
       final detection = await _failure(runDetection(models));
       expect(detection.reason, ModelErrorReason.notAllowed);
-      expect(client.requests, 1, reason: 'excluded: still no network');
+      expect(fetcher.requests, 1, reason: 'excluded: still no network');
     });
 
     test('gesture models downloaded on top of bundled detection', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
+      final fetcher = _CountingFetcher();
       final bundle = _SubsetBundle(detectionModels);
       final models = HandModels.bundledThenDownload(
         bundle: bundle,
         allowedModels: {embedderFile, classifierFile},
-        httpClient: client,
+        fetcher: fetcher,
       );
       final result = await runDetection(
         models,
@@ -374,7 +441,7 @@ void main() {
       ).timeout(_noHang);
       expectEquivalent(result, bundledResult, 'D gestures');
       expect(bundle.served.toSet(), detectionModels);
-      expect(client.urls.map((u) => u.pathSegments.last).toSet(), {
+      expect(fetcher.urls.map((u) => u.pathSegments.last).toSet(), {
         embedderFile,
         classifierFile,
       });
@@ -405,18 +472,72 @@ void main() {
     });
   });
 
+  group('app folder', () {
+    test('the default cache folder of this platform', () async {
+      final sep = pathSeparator;
+      final tail = '${sep}hand_detection${sep}models-v1';
+      final support = (await getApplicationSupportDirectory()).path;
+      // Printed first, so a failing folder lookup still shows the inputs.
+      // ignore: avoid_print
+      print(
+        'APP FOLDER ${defaultTargetPlatform.name} inputs: '
+        'path_provider=$support systemTemp=$systemTempPath '
+        'exe=$resolvedExecutable '
+        'environment=${environment.length} variables',
+      );
+      final folder = await HandModels.download().debugCacheDirectory(palmFile);
+      final again = await HandModels.bundledThenDownload().debugCacheDirectory(
+        classifierFile,
+      );
+      // ignore: avoid_print
+      print(
+        'APP FOLDER ${defaultTargetPlatform.name}: core=$folder '
+        'path_provider=$support systemTemp=$systemTempPath '
+        'exe=$resolvedExecutable',
+      );
+      expect(folder, isNotNull);
+      expect(again, folder, reason: 'the same in two providers');
+      expect(await HandModels.bundled().debugCacheDirectory(palmFile), isNull);
+      final env = environment;
+      final String expected;
+      switch (defaultTargetPlatform) {
+        case TargetPlatform.android:
+        case TargetPlatform.iOS:
+        case TargetPlatform.macOS:
+          // On macOS this is ~/Library/Application Support/<bundle id>, the
+          // id read from the app's Info.plist.
+          expected = support;
+        case TargetPlatform.windows:
+          expected = '${env['LOCALAPPDATA']}\\hand_detection_example';
+        default:
+          final xdg = env['XDG_DATA_HOME'];
+          final base = xdg != null && xdg.startsWith('/')
+              ? xdg
+              : '${env['HOME']}/.local/share';
+          expected = '$base/hand_detection_example';
+      }
+      expect(folder, '$expected$tail');
+      if (defaultTargetPlatform == TargetPlatform.macOS) {
+        expect(support, endsWith('/com.example.handDetectionExample'));
+      }
+
+      // Writable: the cache can create the folder and a file in it.
+      final probe = '$folder${sep}write_probe.txt';
+      writeBytes(probe, 'ok'.codeUnits);
+      expect(readBytes(probe), 'ok'.codeUnits);
+      deleteFile(probe);
+    }, skip: _nativeOnly);
+  });
+
   group('errors and host fallback', () {
     setUp(clearDownloads);
     tearDown(clearDownloads);
 
     test('wrong bytes from a custom host fail with checksumMismatch', () async {
-      final wrong = MockClient(
-        (request) async => http.Response.bytes(List.filled(1000, 7), 200),
-      );
       final models = HandModels.download(
         hosts: const ['https://models.example.com/hand'],
         attemptsPerHost: 2,
-        httpClient: wrong,
+        fetcher: _WrongBytesFetcher(),
       );
       final error = await _failure(models.load(classifierFile));
       expect(error.reason, ModelErrorReason.checksumMismatch);
@@ -442,37 +563,35 @@ void main() {
     });
 
     test('an unreachable first host falls back to Hugging Face', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
+      final fetcher = _CountingFetcher();
       final models = HandModels.download(
         hosts: [unreachableHost, huggingFaceHost],
         attemptsPerHost: 1,
-        httpClient: client,
+        fetcher: fetcher,
       );
       expectVerified(
         classifierFile,
         await models.load(classifierFile).timeout(_noHang),
       );
-      expect(client.urls, hasLength(2));
-      expect(client.urls.first.host, '127.0.0.1');
-      expect(client.urls.last.host, 'huggingface.co');
+      expect(fetcher.urls, hasLength(2));
+      expect(fetcher.urls.first.host, '127.0.0.1');
+      expect(fetcher.urls.last.host, 'huggingface.co');
     });
 
     test('a 404 on the first host falls back to Hugging Face', () async {
-      final client = _CountingClient();
-      addTearDown(client.close);
+      final fetcher = _CountingFetcher();
       final models = HandModels.download(
         hosts: [missingFolderHost, huggingFaceHost],
-        httpClient: client,
+        fetcher: fetcher,
       );
       expectVerified(
         classifierFile,
         await models.load(classifierFile).timeout(_noHang),
       );
       // A 404 is not retried: one request per host.
-      expect(client.urls, hasLength(2));
-      expect(client.urls.first.host, 'raw.githubusercontent.com');
-      expect(client.urls.last.host, 'huggingface.co');
+      expect(fetcher.urls, hasLength(2));
+      expect(fetcher.urls.first.host, 'raw.githubusercontent.com');
+      expect(fetcher.urls.last.host, 'huggingface.co');
     });
 
     test('a file no configured host carries fails with notFound', () async {
@@ -527,26 +646,33 @@ class _SubsetBundle extends CachingAssetBundle {
   }
 }
 
-/// A real HTTP client that records the URLs it requests.
-class _CountingClient extends http.BaseClient {
-  final http.Client _inner = http.Client();
+/// The built-in fetcher, recording the URLs it requests.
+class _CountingFetcher extends ModelFetcher {
+  final ModelFetcher _inner = ModelFetcher.platform();
   final List<Uri> urls = [];
 
   int get requests => urls.length;
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
-    urls.add(request.url);
-    return _inner.send(request);
+  Future<ModelFetchResponse> get(Uri uri) {
+    urls.add(uri);
+    return _inner.get(uri);
   }
-
-  @override
-  void close() => _inner.close();
 }
 
-/// A client that fails every request, to prove a load used no network.
-class _ThrowingClient extends http.BaseClient {
+/// A fetcher that fails every request, to prove a load used no network.
+class _ThrowingFetcher extends ModelFetcher {
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) =>
-      throw StateError('network used for ${request.url}');
+  Future<ModelFetchResponse> get(Uri uri) =>
+      throw StateError('network used for $uri');
+}
+
+/// A fetcher that answers every request with 1000 wrong bytes.
+class _WrongBytesFetcher extends ModelFetcher {
+  @override
+  Future<ModelFetchResponse> get(Uri uri) async => ModelFetchResponse(
+    statusCode: 200,
+    contentLength: 1000,
+    body: Stream.value(List.filled(1000, 7)),
+  );
 }
