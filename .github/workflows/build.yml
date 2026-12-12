@@ -78,6 +78,10 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('example/android/**/*.gradle*', 'android/**/*.gradle*') }}
           restore-keys: gradle-${{ runner.os }}-
+      # Maven Central answered 429 Too Many Requests to the Gradle build:
+      # resolve it from Google's copy, with longer retries (flutter_litert's
+      # gradle-plugin-repositories action).
+      - uses: ./.github/actions/gradle-repositories
 
       - name: Install example dependencies
         run: flutter pub get
