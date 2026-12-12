@@ -82,7 +82,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run hand_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs in cat's count), so
+          # try 3 times, 30 s apart.
+          for try in 1 2 3; do
+            dart run hand_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       # The example app runs on the web too; this checks model loading in a
@@ -169,7 +177,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run hand_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs in cat's count), so
+          # try 3 times, 30 s apart.
+          for try in 1 2 3; do
+            dart run hand_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Run integration tests (sequential, one file at a time)
@@ -273,7 +289,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run hand_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs in cat's count), so
+          # try 3 times, 30 s apart.
+          for try in 1 2 3; do
+            dart run hand_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Boot iOS simulator
@@ -297,12 +321,22 @@ jobs:
           attempt_timeout=2400
           max=5
           poll=5
+          # `flutter test` finds the app's VM service only through a line read
+          # from a simulator log stream it starts together with the launch, and
+          # waits for it with no timeout. If the stream connects after the app
+          # printed the line, the run stalls silently ("0 tests passed" after
+          # the attempt timeout; 4 of 16 attempts in animal_detection's count).
+          # This xcrun stand-in holds the launch until the stream is connected
+          # (flutter_litert's scripts/ios_simulator_launch).
+          launch_gate="$GITHUB_WORKSPACE/.github/scripts/ios_simulator_launch"
+          export IOS_LAUNCH_GATE_LOG="$RUNNER_TEMP/ios-launch-gate.log"
           ok=0
           for attempt in $(seq 1 "$max"); do
             log="$RUNNER_TEMP/ios-attempt-$attempt.log"
             rm -f "$log"
             echo "::group::iOS integration tests (attempt $attempt/$max)"
-            flutter test integration_test/hand_detector_integration_test.dart \
+            rm -f "$IOS_LAUNCH_GATE_LOG"
+            PATH="$launch_gate:$PATH" flutter test integration_test/hand_detector_integration_test.dart \
               integration_test/model_loading_integration_test.dart \
               -d "$SIMULATOR_UDID" --timeout 600s > "$log" 2>&1 &
             pid=$!
@@ -317,6 +351,7 @@ jobs:
             done
             kill -TERM "$pid" 2>/dev/null; sleep 30; kill -KILL "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
             cat "$log"
+            cat "$IOS_LAUNCH_GATE_LOG" 2>/dev/null
             echo "::endgroup::"
             # Authoritative: flutter prints its success summary only when the whole
             # suite passed, so a clean pass in the log wins over any timeout/exit verdict.
@@ -384,7 +419,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run hand_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs in cat's count), so
+          # try 3 times, 30 s apart.
+          for try in 1 2 3; do
+            dart run hand_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Enable KVM
@@ -545,7 +588,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run hand_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs in cat's count), so
+          # try 3 times, 30 s apart.
+          for try in 1 2 3; do
+            dart run hand_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Start Xvfb
@@ -658,7 +709,15 @@ jobs:
         shell: bash
         timeout-minutes: 30
         run: |
-          dart run hand_detection:download_models
+          # A cold dartcv4 build hook downloads the OpenCV source from GitHub
+          # with no retry (a 504 failed 1 of 10 iOS jobs in cat's count), so
+          # try 3 times, 30 s apart.
+          for try in 1 2 3; do
+            dart run hand_detection:download_models && break
+            if [ "$try" -eq 3 ]; then echo "::error::download_models failed 3 times"; exit 1; fi
+            echo "::warning::download_models attempt $try failed; retrying in 30 s"
+            sleep 30
+          done
           test "$(ls assets/hand_detection/models/*.tflite | wc -l)" -eq 4
 
       - name: Run integration tests (sequential, one file at a time)
