@@ -1,8 +1,8 @@
 // The usage map that `download_models --auto` reads must pick the files each
 // detector configuration loads (HandDetector.modelFilesFor).
 
+import 'package:flutter_litert/model_loading_manifest.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hand_detection/src/model_loading/core/model_usage_scanner.dart';
 import 'package:hand_detection/src/model_loading/hand_detection_model_manifest.dart';
 import 'package:hand_detection/src/shared/hand_model_files.dart';
 import 'package:hand_detection/src/shared/hand_types.dart';
