@@ -1,6 +1,6 @@
 name: hand_detection
 description: Hand, gesture and landmark detection using on-device LiteRT (formerly TensorFlow Lite) models
-version: 5.0.1
+version: 5.0.2
 
 repository: "https://github.com/hugocornellier/hand_detection"
 homepage: "https://github.com/hugocornellier/hand_detection"
@@ -32,7 +32,7 @@ dependencies:
   # declares hooks >=1.0.0, so a lockfile holding hooks 1.x fails every
   # profile and release build. Same compatibility-floor role as dartcv4.
   hooks: ^2.0.0
-  flutter_litert: ^4.4.0
+  flutter_litert: ^4.5.0
   meta: ^1.19.0
   web: ^1.1.1
 

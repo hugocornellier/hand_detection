@@ -21,9 +21,9 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_litert/model_loading.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hand_detection/hand_detection.dart';
-import 'package:hand_detection/src/model_loading/core/model_sha256.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
 
