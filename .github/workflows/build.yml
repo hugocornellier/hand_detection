@@ -429,7 +429,7 @@ jobs:
       - name: Bundle models (download_models, auto)
         working-directory: example
         shell: bash
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: |
           # A cold dartcv4 build hook downloads the OpenCV source from GitHub
           # with no retry (a 504 failed 1 of 10 iOS jobs in cat's count), so
