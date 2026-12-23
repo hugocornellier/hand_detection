@@ -23,24 +23,11 @@ dependencies:
   flutter_colorpicker: ^1.1.0
   camera: ^0.12.0
   camera_desktop: ^3.0.0
-  sensors_plus: ^6.1.1
+  sensors_plus: ^7.1.1
   video_player: ^2.9.2
   # The app's own use, and integration_test/model_loading_integration_test.dart
   # compares the package's cache folder with getApplicationSupportDirectory().
   path_provider: ^2.1.5
-
-# video_player_avfoundation 2.9.7's macOS Swift Package imports the iOS-only
-# <Flutter/Flutter.h> module, which fails to build on macOS ("module 'Flutter'
-# not found"). Pin to 2.9.4, the last version that builds on macOS, until the
-# upstream package is fixed.
-#
-# Vendored under ../third_party so a macOS-only deprecation warning
-# (AVKeyValueStatus, Swift-import-only) can be suppressed at its declaration. The
-# vendored pubspec keeps version 2.9.4, so this is still an exact 2.9.4 pin. See
-# third_party/video_player_avfoundation/LOCAL_PATCHES.md.
-dependency_overrides:
-  video_player_avfoundation:
-    path: ../third_party/video_player_avfoundation
 
 dev_dependencies:
   flutter_test:

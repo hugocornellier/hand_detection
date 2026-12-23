@@ -62,7 +62,6 @@ example/**/Podfile.lock
 test/
 android/src/test/
 sample_videos/
-third_party/
 runAllTests.sh
 runBenchmark.sh
 scripts.txt
