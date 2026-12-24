@@ -3,6 +3,8 @@
 This example app demonstrates the full capabilities of the `hand_detection`
 package across three detection modes.
 
+Building for iOS or macOS needs Xcode 26 or later.
+
 ## Features
 
 ### 🖼️ Still Image Detection
