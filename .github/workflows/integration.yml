@@ -131,7 +131,7 @@ jobs:
           "$CHROMEWEBDRIVER/chromedriver" --port=4444 &
           flutter drive --profile \
             --driver=test_driver/integration_test.dart \
-            --target=integration_test/model_loading_integration_test.dart \
+            --target=integration_test/model_loading_web.dart \
             -d web-server --browser-name=chrome \
             || { cat build/integration_response_data.json || true; exit 1; }
 
