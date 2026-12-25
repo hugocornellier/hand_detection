@@ -49,6 +49,7 @@ class ImageUtils {
     int resizeWidth,
     int resizeHeight,
   ) {
+    _checkScaledSize(image.cols, image.rows, image.cols, image.rows);
     final params = computeLetterboxParams(
       srcWidth: image.cols,
       srcHeight: image.rows,
@@ -191,6 +192,7 @@ class ImageUtils {
     List<double> ratioOut,
     List<int> dwdhOut,
   ) {
+    _checkScaledSize(src.cols, src.rows, src.cols, src.rows);
     final params = computeLetterboxParams(
       srcWidth: src.cols,
       srcHeight: src.rows,
