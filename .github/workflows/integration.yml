@@ -253,16 +253,7 @@ jobs:
             echo "========================================="
             pkill -9 -f "hand_detection_example" 2>/dev/null || true
             sleep 2
-            OUTPUT=$(flutter test "integration_test/$f" -d macos 2>&1) || true
-            echo "$OUTPUT"
-            # Flutter desktop integration tests may exit non-zero even when
-            # all tests pass (app process teardown issue). Check the actual
-            # test output instead of relying on the exit code alone.
-            # Require a non-zero pass count and no failure marker: the GitHub
-            # reporter prints "0 tests passed, 1 failed." for a file that never
-            # built, and never prints "Some tests failed".
-            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" <<< "$OUTPUT" || \
-               ! grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" <<< "$OUTPUT"; then
+            if ! python3 ../.github/scripts/integration_test.py "integration_test/$f" -d macos; then
               FAILED+=("$f")
               echo "::error::FAILED: $f"
             fi
@@ -372,7 +363,6 @@ jobs:
           set +e
           attempt_timeout=2400
           max=5
-          poll=5
           # `flutter test` finds the app's VM service only through a line read
           # from a simulator log stream it starts together with the launch, and
           # waits for it with no timeout. If the stream connects after the app
@@ -384,33 +374,19 @@ jobs:
           export IOS_LAUNCH_GATE_LOG="$RUNNER_TEMP/ios-launch-gate.log"
           ok=0
           for attempt in $(seq 1 "$max"); do
-            log="$RUNNER_TEMP/ios-attempt-$attempt.log"
-            rm -f "$log"
             echo "::group::iOS integration tests (attempt $attempt/$max)"
             rm -f "$IOS_LAUNCH_GATE_LOG"
-            PATH="$launch_gate:$PATH" flutter test integration_test/hand_detector_integration_test.dart \
+            PATH="$launch_gate:$PATH" python3 ../.github/scripts/integration_test.py --limit="$attempt_timeout" \
+              integration_test/hand_detector_integration_test.dart \
               integration_test/model_loading_integration_test.dart \
-              -d "$SIMULATOR_UDID" --timeout 600s > "$log" 2>&1 &
-            pid=$!
-            verdict=""
-            elapsed=0
-            while [ "$elapsed" -lt "$attempt_timeout" ]; do
-              if grep -qaiE "(unable to start the app|could not build the application|failed to (install|launch|foreground)|error waiting for a debug connection|lost connection to device|no devices found|no supported devices|(^|[^0-9])0 tests? passed)" "$log"; then verdict="infra"; break; fi
-              if grep -qaiE "([1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$log"; then verdict="testfail"; break; fi
-              if grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$log"; then verdict="pass"; break; fi
-              kill -0 "$pid" 2>/dev/null || { verdict="exited"; break; }
-              sleep "$poll"; elapsed=$((elapsed+poll))
-            done
-            kill -TERM "$pid" 2>/dev/null; sleep 30; kill -KILL "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
-            cat "$log"
+              -d "$SIMULATOR_UDID" --timeout 600s
+            rc=$?
             cat "$IOS_LAUNCH_GATE_LOG" 2>/dev/null
             echo "::endgroup::"
-            # Authoritative: flutter prints its success summary only when the whole
-            # suite passed, so a clean pass in the log wins over any timeout/exit verdict.
-            if grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$log" && ! grep -qaiE "(unable to start the app|could not build the application|failed to (install|launch|foreground)|error waiting for a debug connection|lost connection to device|no devices found|no supported devices|(^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$log"; then verdict="pass"; fi
-            if [ "$verdict" = "pass" ]; then echo "iOS integration tests passed on attempt $attempt"; ok=1; break; fi
-            if [ "$verdict" = "testfail" ]; then echo "::error::iOS real test failure on attempt $attempt"; exit 1; fi
-            echo "::warning::iOS attempt $attempt flaked ($verdict); retrying with a fresh simulator"
+            if [ "$rc" -eq 0 ]; then echo "iOS integration tests passed on attempt $attempt"; ok=1; break; fi
+            if [ "$rc" -eq 1 ]; then echo "::error::iOS real test failure on attempt $attempt"; exit 1; fi
+            # The app did not start, or died before its tests had finished.
+            echo "::warning::iOS attempt $attempt did not finish; retrying with a fresh simulator"
             if [ "$attempt" -lt "$max" ]; then
               xcrun simctl shutdown "$SIMULATOR_UDID" 2>/dev/null || true
               xcrun simctl erase "$SIMULATOR_UDID" 2>/dev/null || true
@@ -535,7 +511,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           working-directory: example
-          script: flutter test integration_test/ -d emulator-5554
+          script: python3 ../.github/scripts/integration_test.py integration_test/ -d emulator-5554
 
       # A corrupt NDK download ("Archive is not a ZIP archive") leaves a broken
       # NDK folder that fails every later Gradle build, so a plain retry fails
@@ -559,7 +535,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           working-directory: example
-          script: flutter test integration_test/ -d emulator-5554
+          script: python3 ../.github/scripts/integration_test.py integration_test/ -d emulator-5554
 
       - name: Purge Android NDK before retry (attempt 3)
         continue-on-error: true
@@ -577,7 +553,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           working-directory: example
-          script: flutter test integration_test/ -d emulator-5554
+          script: python3 ../.github/scripts/integration_test.py integration_test/ -d emulator-5554
 
   integration-linux:
     name: Integration Linux (${{ matrix.flutter-channel }})
@@ -676,13 +652,10 @@ jobs:
             sleep 30
           done
 
-      # Flutter desktop integration tests may exit non-zero even when all
-      # tests pass (app process teardown issue). Pipe output through tee and
-      # check the actual test output instead of relying on the exit code.
       - name: Run integration tests (sequential, one file at a time)
         working-directory: example
         run: |
-          set -e
+          set -eo pipefail
           TEST_FILES=(
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
@@ -695,12 +668,7 @@ jobs:
             echo "========================================="
             pkill -9 -f "hand_detection_example" 2>/dev/null || true
             sleep 2
-            flutter test "integration_test/$f" -d linux 2>&1 | tee "$RUNNER_TEMP/$f.log" || true
-            # Require a non-zero pass count and no failure marker: the GitHub
-            # reporter prints "0 tests passed, 1 failed." for a file that never
-            # built, and never prints "Some tests failed".
-            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" "$RUNNER_TEMP/$f.log" || \
-               ! grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" "$RUNNER_TEMP/$f.log"; then
+            if ! python3 ../.github/scripts/integration_test.py "integration_test/$f" -d linux 2>&1 | tee "$RUNNER_TEMP/$f.log"; then
               FAILED+=("$f")
               echo "::error::FAILED: $f"
             fi
@@ -824,16 +792,7 @@ jobs:
             echo "========================================="
             taskkill //F //IM "hand_detection_example.exe" 2>/dev/null || true
             sleep 2
-            OUTPUT=$(flutter test "integration_test/$f" -d windows 2>&1) || true
-            echo "$OUTPUT"
-            # Flutter desktop integration tests may exit non-zero even when
-            # all tests pass (app process teardown issue). Check the actual
-            # test output instead of relying on the exit code alone.
-            # Require a non-zero pass count and no failure marker: the GitHub
-            # reporter prints "0 tests passed, 1 failed." for a file that never
-            # built, and never prints "Some tests failed".
-            if grep -qaiE "((^|[^0-9])0 tests? passed|[1-9][0-9]* tests? failed|some tests failed|passed, [1-9][0-9]* failed)" <<< "$OUTPUT" || \
-               ! grep -qaE "([1-9][0-9]* tests? passed|All tests passed)" <<< "$OUTPUT"; then
+            if ! python ../.github/scripts/integration_test.py "integration_test/$f" -d windows; then
               FAILED+=("$f")
               echo "::error::FAILED: $f"
             fi
