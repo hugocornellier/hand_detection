@@ -710,7 +710,7 @@ class HandDetector {
         'detect': (message) {
           final ByteBuffer bb = (message['bytes'] as TransferableTypedData)
               .materialize();
-          final mat = cv.imdecode(bb.asUint8List(), cv.IMREAD_COLOR);
+          final mat = ImageUtils.decodeImageBytes(bb.asUint8List());
           if (mat.isEmpty) {
             mat.dispose();
             throwDecodeFailure();
