@@ -245,6 +245,7 @@ jobs:
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
             model_loading_integration_test.dart
+            bad_image_test.dart
           )
           FAILED=()
           for f in "${TEST_FILES[@]}"; do
@@ -379,6 +380,7 @@ jobs:
             PATH="$launch_gate:$PATH" python3 ../.github/scripts/integration_test.py --limit="$attempt_timeout" \
               integration_test/hand_detector_integration_test.dart \
               integration_test/model_loading_integration_test.dart \
+              integration_test/bad_image_test.dart \
               -d "$SIMULATOR_UDID" --timeout 600s
             rc=$?
             cat "$IOS_LAUNCH_GATE_LOG" 2>/dev/null
@@ -660,6 +662,7 @@ jobs:
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
             model_loading_integration_test.dart
+            bad_image_test.dart
           )
           FAILED=()
           for f in "${TEST_FILES[@]}"; do
@@ -784,6 +787,7 @@ jobs:
             hand_detector_integration_test.dart
             hand_detector_benchmark_test.dart
             model_loading_integration_test.dart
+            bad_image_test.dart
           )
           FAILED=()
           for f in "${TEST_FILES[@]}"; do
